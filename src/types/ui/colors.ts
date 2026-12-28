@@ -14,8 +14,3 @@ export const tweenColor = (from: Color, to: Color, t: number) => {
     b: Math.round(lerp(from.blue, to.blue, t)),
   });
 };
-
-export const UIColors = {
-  LILAC_FILL: 0x95a4e2,
-  LILAC_STROKE: 0x546ac1,
-};

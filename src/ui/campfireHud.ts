@@ -37,8 +37,8 @@ function panel({ phase, level, seconds, total }: CampfireGame) {
   switch (phase) {
     case "ready":
       return [
-        "Everybody Warm",
-        `The lil fellas are freezing! Knock them over to the campfire, and keep everyone there for ${HOLD} seconds.`,
+        "Friendly Fire",
+        `The lil fellas are freezing! Knock your friends over to the campfire, and keep everyone there for ${HOLD} seconds.`,
         "Start",
       ];
     case "cleared":

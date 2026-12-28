@@ -1,15 +1,19 @@
 /* The page around the game, while it's being played */
-.playing header,
-.playing .menu {
+#app:is(.playing, .freezing) .menu {
   display: none;
 }
-.playing #pixi-container {
-  background: #c9dcf5 url("./pond-desktop.svg") center / 100% 100% no-repeat;
+/* fades as the ice spreads underneath it */
+header {
+  transition:
+    opacity 0.3s,
+    visibility 0.3s;
 }
-@media (orientation: portrait) {
-  .playing #pixi-container {
-    background-image: url("./pond-phone.svg");
-  }
+#app:is(.playing, .freezing) header {
+  opacity: 0;
+  visibility: hidden;
+}
+.playing #pixi-container {
+  background: #dce8f8;
 }
 
 .campfire {

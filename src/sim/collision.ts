@@ -1,4 +1,4 @@
-import type { Body, Vec } from "./world";
+import type { Body, Solid, Vec } from "./world";
 
 const distance = (a: Vec, b: Vec) => {
   const dx = b.x - a.x;
@@ -83,4 +83,44 @@ export function bounceOffWalls(body: Body, width: number, height: number) {
   }
 
   return hit;
+}
+
+/** Fraction of speed kept after bouncing off something solid */
+const SOLID_BOUNCE = 0.4;
+
+const clamp = (value: number, limit: number) =>
+  Math.min(Math.max(value, -limit), limit);
+
+/** The way out of a solid, and how far away its edge is (negative inside) */
+function edgeOf({ x, y, halfWidth, halfHeight, radius }: Solid, from: Vec) {
+  const dx = from.x - x;
+  const dy = from.y - y;
+  const outX = dx - clamp(dx, halfWidth);
+  const outY = dy - clamp(dy, halfHeight);
+  const gap = Math.hypot(outX, outY);
+  if (gap > 0) return { nx: outX / gap, ny: outY / gap, gap: gap - radius };
+
+  // it's inside the box itself, so take the nearest side
+  const toSide = halfWidth - Math.abs(dx);
+  const toEnd = halfHeight - Math.abs(dy);
+  return toSide < toEnd
+    ? { nx: dx < 0 ? -1 : 1, ny: 0, gap: -toSide - radius }
+    : { nx: 0, ny: dy > 0 ? 1 : -1, gap: -toEnd - radius };
+}
+
+/** How far a point is from the edge of a solid, negative if it's inside */
+export const distanceTo = (solid: Solid, from: Vec) => edgeOf(solid, from).gap;
+
+export function bounceOffSolid(body: Body, solid: Solid) {
+  const { nx, ny, gap } = edgeOf(solid, body);
+  const overlap = body.radius - gap;
+  if (overlap <= 0) return;
+
+  body.x += nx * overlap;
+  body.y += ny * overlap;
+  body.motion = { kind: "free" };
+  const inwards = body.vx * nx + body.vy * ny;
+  if (inwards >= 0) return;
+  body.vx -= nx * inwards * (1 + SOLID_BOUNCE);
+  body.vy -= ny * inwards * (1 + SOLID_BOUNCE);
 }

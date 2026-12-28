@@ -39,12 +39,21 @@ export type Slush = Vec & {
   core?: number;
 };
 
+/** Scenery that enemies bounce off: a box with rounded corners, or a circle */
+export type Solid = Vec & {
+  /** Half the size of the box, before `radius` is added to every side */
+  halfWidth: number;
+  halfHeight: number;
+  radius: number;
+};
+
 /** Everything needed to run, save or send a game. Must stay plain data. */
 export type World = {
   width: number;
   height: number;
   bodies: Body[];
   slush?: Slush;
+  solids?: Solid[];
   /** Number of the next enemy, so that ids are never reused */
   nextEnemy: number;
 };

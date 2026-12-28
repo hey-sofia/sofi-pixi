@@ -1,0 +1,363 @@
+import { RADIUS } from "../sim/commands";
+import type { CharacterId, Solid, Vec } from "../sim/world";
+import { CHARACTERS, COLOURS } from "./looks";
+
+/**
+ * The places in the sandbox that open up when the hero comes over: a picnic
+ * with everything there is to do, and a campfire that starts a game. Holding
+ * the hero over a choice picks it, for longer the harder it is to undo.
+ */
+
+/** Seconds to hold each choice for. Colours are picked straight away. */
+export const HOLDS = {
+  add: 0.35,
+  sendHome: 0.35,
+  back: 0.35,
+  lilFella: 0.5,
+  logo: 0.5,
+  shockwave: 0.5,
+  shuffle: 0.5,
+  letGo: 1,
+  play: 1,
+  newest: 1.5,
+  everyone: 3,
+};
+export type HeldId = keyof typeof HOLDS;
+/** Choices that do something outside of the menu */
+export type Action = Exclude<HeldId, "add" | "sendHome" | "back">;
+
+export type Choice = Vec & { radius: number } & (
+    { id: HeldId; tint?: undefined } | { id: "colour"; tint: number }
+  );
+type Page = "main" | "add" | "sendHome";
+/** How much world there is */
+export type Size = {
+  width: number;
+  height: number;
+  /** Room to leave below the open picnic, for a finger to go underneath it */
+  lift?: number;
+};
+
+type Place = {
+  open: boolean;
+  /** From 0 to 1, as it takes a moment to open and close */
+  openness: number;
+  /** Seconds since the hero came to it, or went away from it */
+  waited: number;
+};
+
+export type Places = {
+  picnic: Place & { page: Page };
+  campfire: Place;
+  /** The colour picked for new friends, or `null` for each one's own */
+  tint: number | null;
+  /** The choice underneath the hero */
+  hovered: HeldId | null;
+  /** How long each choice has been held for, in seconds */
+  held: Partial<Record<HeldId, number>>;
+  /** A choice that can't be held yet, so that nothing is picked by accident */
+  blocked: { id: HeldId | null; at: Vec; untilLeft: boolean } | null;
+  /** Whether the hero has been to the picnic, and so needs no more hints */
+  visited: boolean;
+};
+
+/** Seconds that each place takes to open, or close */
+const UNROLLING = 0.5;
+const SPREADING = 0.25;
+const OPEN_AFTER = 0.1;
+const CLOSE_AFTER = 0.6;
+/** How far outside a place the hero can be to open it, and to keep it open */
+const REACH = 20;
+const KEEP = 60;
+/** How far to move over a choice that has just appeared, before it counts */
+const UNBLOCK = 30;
+/** How many times faster a choice empties than it fills */
+const DRAIN = 2;
+/** Gap between the picnic and the bottom of the screen */
+const MARGIN = 18;
+const SLOTS = 5;
+const MAX_SLOT = 135;
+
+const PAGES: Record<Page, [HeldId, number][]> = {
+  main: [
+    ["add", 0],
+    ["shockwave", 1],
+    ["shuffle", 2],
+    ["letGo", 3],
+    ["sendHome", 4],
+  ],
+  add: [
+    ["back", 0],
+    ["lilFella", 1],
+    ["logo", 2],
+  ],
+  sendHome: [
+    ["back", 0],
+    ["newest", 2],
+    ["everyone", 4],
+  ],
+};
+
+const newPlace = (): Place => ({ open: false, openness: 0, waited: 0 });
+
+export const newPlaces = (): Places => ({
+  picnic: { ...newPlace(), page: "main" },
+  campfire: newPlace(),
+  tint: null,
+  hovered: null,
+  held: {},
+  blocked: null,
+  visited: false,
+});
+
+/** Closes everything, but remembers what the player has picked */
+export function closePlaces(places: Places) {
+  const { tint, visited } = places;
+  Object.assign(places, newPlaces(), { tint, visited });
+}
+
+const mix = (from: number, to: number, t: number) => from + (to - from) * t;
+/** Slows down towards the end */
+const ease = (t: number) => 1 - (1 - t) ** 3;
+
+const slotWidth = ({ width }: Size) =>
+  Math.min(MAX_SLOT, (width - 40) / (SLOTS + 0.3));
+
+/** The blanket, measured from its middle */
+export function picnicArea(size: Size, openness: number) {
+  const t = ease(openness);
+  const width = mix(260, slotWidth(size) * (SLOTS + 0.3), t);
+  const height = 186;
+  return {
+    x: size.width / 2,
+    y: size.height - MARGIN - (size.lift ?? 0) * t - height / 2,
+    width,
+    height,
+    /** How much of the ends is still rolled up, from 1 to 0 */
+    rolledUp: 1 - t,
+  };
+}
+
+/**
+ * A window onto the pond that the game is played on, with a small version of
+ * its campfire. It spreads out to meet the hero.
+ */
+export function campfireArea({ width }: Size, openness: number) {
+  const t = ease(openness);
+  return {
+    x: width - mix(95, 160, t),
+    y: mix(97, 150, t),
+    radius: mix(120, 235, t),
+    slush: mix(88, 150, t),
+    fire: mix(52, 66, t),
+  };
+}
+
+/** The choices on the blanket once it's open */
+export function choicesOn(page: Page, size: Size): Choice[] {
+  const slot = slotWidth(size);
+  const { x, y, height } = picnicArea(size, 1);
+  const at = (i: number) => x + (i - (SLOTS - 1) / 2) * slot;
+  const top = y - height / 2;
+  const radius = Math.min(46, slot * 0.4);
+  const choices: Choice[] = PAGES[page].map(([id, i]) => ({
+    id,
+    x: at(i),
+    y: top + 74,
+    radius,
+  }));
+  if (page !== "add") return choices;
+
+  const gap = slot * 0.6;
+  const colours: Choice[] = COLOURS.map(({ tint }, i) => ({
+    id: "colour",
+    tint,
+    x: at(3.5) + ((i % 3) - 1) * gap,
+    y: top + 58 + Math.floor(i / 3) * 70,
+    radius: Math.min(27, gap * 0.36),
+  }));
+  return [...choices, ...colours];
+}
+
+/** What enemies bounce off, so that they never cover up a place */
+export function solidPlaces(places: Places, size: Size): Solid[] {
+  const picnic = picnicArea(size, places.picnic.openness);
+  const { x, y, radius } = campfireArea(size, places.campfire.openness);
+  const corner = 14;
+  const top = picnic.y - picnic.height / 2;
+  // nobody fits in a narrow gap at the side, so leave them no way into it
+  const besides = (size.width - picnic.width) / 2;
+  const width = besides < RADIUS * 2 ? size.width * 2 : picnic.width;
+  // carries on below the screen, so that everyone is pushed up and out
+  const height = size.height;
+  return [
+    {
+      x: picnic.x,
+      y: top + height / 2,
+      halfWidth: width / 2 - corner,
+      halfHeight: height / 2 - corner,
+      radius: corner,
+    },
+    { x, y, radius, halfWidth: 0, halfHeight: 0 },
+  ];
+}
+
+/** Opens or closes a place once the hero has been near, or away, for a bit */
+function visit(place: Place, near: boolean, seconds: number, duration: number) {
+  place.waited = near === place.open ? 0 : place.waited + seconds;
+  if (place.waited > (place.open ? CLOSE_AFTER : OPEN_AFTER)) {
+    place.open = near;
+    place.waited = 0;
+  }
+  const change = seconds / duration;
+  place.openness = Math.min(
+    Math.max(place.openness + (place.open ? change : -change), 0),
+    1,
+  );
+}
+
+const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** The nearest choice that the hero is over, if there is one */
+function choiceAt(places: Places, size: Size, hero: Vec): Choice | null {
+  const { picnic, campfire } = places;
+  if (campfire.open && campfire.openness === 1) {
+    const { x, y, slush } = campfireArea(size, 1);
+    const choice: Choice = { id: "play", x, y, radius: slush };
+    if (distance(choice, hero) < slush) return choice;
+  }
+  if (!picnic.open || picnic.openness < 1) return null;
+  let nearest: Choice | null = null;
+  let least = Infinity;
+  for (const choice of choicesOn(picnic.page, size)) {
+    const away = distance(choice, hero);
+    if (away < choice.radius + 24 && away < least) {
+      nearest = choice;
+      least = away;
+    }
+  }
+  return nearest;
+}
+
+type Visitor = {
+  /** Where the hero is, or `null` if nobody has hold of them */
+  hero: Vec | null;
+  /** Whether the player is there, and hasn't just left the hero behind */
+  steering: boolean;
+};
+
+/**
+ * Moves the places on.
+ * @returns what the player has just picked, if it does something outside of
+ * the menu
+ */
+export function updatePlaces(
+  places: Places,
+  size: Size,
+  { hero, steering }: Visitor,
+  seconds: number,
+): Action | null {
+  const { picnic, campfire } = places;
+  const wasOpen = picnic.open;
+
+  visit(
+    picnic,
+    hero !== null && nearPicnic(picnic, size, hero),
+    seconds,
+    UNROLLING,
+  );
+  visit(
+    campfire,
+    hero !== null && nearCampfire(campfire, size, hero),
+    seconds,
+    SPREADING,
+  );
+  if (picnic.open) places.visited = true;
+  if (picnic.openness === 0) picnic.page = "main";
+  // wherever the hero stops as the blanket unrolls wasn't picked on purpose
+  if (hero && ((picnic.open && !wasOpen) || isOpening(picnic))) {
+    places.blocked = { id: null, at: { ...hero }, untilLeft: false };
+  }
+
+  const choice = hero && choiceAt(places, size, hero);
+  const id = choice && choice.id !== "colour" ? choice.id : null;
+  places.hovered = id;
+  if (choice?.id === "colour") places.tint = choice.tint;
+
+  if (hero && isBlocked(places, id, hero)) {
+    drain(places, null, seconds);
+    return null;
+  }
+  const holding = steering ? id : null;
+  drain(places, holding, seconds);
+  if (!holding || !hero) return null;
+
+  const held = (places.held[holding] ?? 0) + seconds;
+  places.held[holding] = held;
+  if (held < HOLDS[holding]) return null;
+
+  delete places.held[holding];
+  if (holding === "add" || holding === "sendHome" || holding === "back") {
+    picnic.page = holding === "back" ? "main" : holding;
+    places.held = {};
+    places.blocked = { id: null, at: { ...hero }, untilLeft: false };
+    return null;
+  }
+  // more friends keep coming, but everything else happens once
+  if (!(holding in CHARACTERS)) {
+    places.blocked = { id: holding, at: { ...hero }, untilLeft: true };
+  }
+  return holding;
+}
+
+const isOpening = ({ open, openness }: Place) => open && openness < 1;
+
+/** Whether the hero is on the open blanket */
+export function onPicnic({ picnic }: Places, size: Size, hero: Vec) {
+  const { x, y, width, height } = picnicArea(size, picnic.openness);
+  return (
+    picnic.open &&
+    Math.abs(hero.x - x) < width / 2 &&
+    hero.y > y - height / 2 - REACH
+  );
+}
+
+function nearPicnic({ open, openness }: Place, size: Size, hero: Vec) {
+  const { x, y, width, height } = picnicArea(size, openness);
+  const extra = open ? KEEP : REACH;
+  return (
+    Math.abs(hero.x - x) < width / 2 + extra &&
+    // anywhere underneath counts, as there's nothing else there
+    hero.y > y - height / 2 - extra
+  );
+}
+
+function nearCampfire({ open, openness }: Place, size: Size, hero: Vec) {
+  const area = campfireArea(size, openness);
+  return distance(area, hero) < area.radius + (open ? KEEP : REACH);
+}
+
+function isBlocked(places: Places, id: HeldId | null, hero: Vec) {
+  const { blocked } = places;
+  if (!blocked) return false;
+  const free = blocked.untilLeft
+    ? id !== blocked.id
+    : distance(blocked.at, hero) > UNBLOCK;
+  if (free) places.blocked = null;
+  return !free;
+}
+
+function drain(places: Places, except: HeldId | null, seconds: number) {
+  for (const id of Object.keys(places.held) as HeldId[]) {
+    if (id === except) continue;
+    const left = places.held[id]! - seconds * DRAIN;
+    if (left > 0) places.held[id] = left;
+    else delete places.held[id];
+  }
+}
+
+/** The look of a new friend picked at the picnic */
+export const lookOf = (places: Places, character: CharacterId) => ({
+  character,
+  tint: places.tint ?? CHARACTERS[character].tint,
+});

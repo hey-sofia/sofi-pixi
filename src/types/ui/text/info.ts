@@ -4,7 +4,7 @@ import { Fonts } from "../fonts";
 const FALLBACK_FONT = "sans-serif";
 
 /** Loads the hint font, falling back to a system one if it's unavailable */
-const loadFontFamily = async () => {
+export const loadFontFamily = async () => {
   try {
     const fontFace = await Assets.load<FontFace>(Fonts.EXCALIFONT);
     return fontFace?.family ?? FALLBACK_FONT;

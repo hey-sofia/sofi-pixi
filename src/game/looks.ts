@@ -1,6 +1,8 @@
 import type { CharacterId } from "../sim/world";
 
 type Character = { id: CharacterId; name: string; tint: number };
+/** How a new friend should look */
+export type Look = { character: CharacterId; tint: number };
 type Colour = { name: string; tint: number };
 
 export const CHARACTERS: Record<CharacterId, Character> = {

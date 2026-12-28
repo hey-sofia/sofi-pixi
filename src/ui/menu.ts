@@ -1,12 +1,16 @@
 import { CHARACTERS, COLOURS } from "../game/looks";
+import type { Look } from "../game/looks";
 import type { Attachment } from "../input/heroControls";
 import { MAX_SPRITES } from "../sim/world";
 import type { CharacterId } from "../sim/world";
 
 type Actions = {
-  add: (look: { character: CharacterId; tint: number }) => void;
-  remove: () => void;
+  add: (look: Look) => void;
+  shockwave: () => void;
+  shuffle: () => void;
   toggleHero: () => void;
+  sendNewest: () => void;
+  sendEveryone: () => void;
   play: () => void;
 };
 
@@ -28,15 +32,9 @@ const colourOptions = COLOURS.map(
     </label>`,
 );
 
-const PLAY_LABELS = {
-  ready: "Play Everybody Warm",
-  loading: "Loading...",
-  failed: "Couldn't load. Try again?",
-};
-
 const HTML = `
-  <form id="menu-panel" class="menu-panel" hidden>
-    <button type="button" data-action="play">${PLAY_LABELS.ready}</button>
+  <form class="menu-panel" aria-label="Menu" tabindex="-1">
+    <button type="button" data-action="play">Play Friendly Fire</button>
     <fieldset>
       <legend>Character</legend>
       ${characterOptions.join("")}
@@ -45,12 +43,15 @@ const HTML = `
       <legend>Colour</legend>
       ${colourOptions.join("")}
     </fieldset>
+    <button type="submit" data-action="add">Add</button>
     <div class="menu-row">
-      <button type="button" data-action="remove">Remove</button>
-      <button type="submit" data-action="add">Add</button>
+      <button type="button" data-action="shockwave">Shockwave</button>
+      <button type="button" data-action="shuffle">Shuffle</button>
     </div>
-    <output class="menu-count"></output>
     <button type="button" data-action="hero"></button>
+    <button type="button" data-action="newest">Send newest home</button>
+    <button type="button" data-action="everyone">Send everyone home</button>
+    <output class="menu-count"></output>
     <details class="menu-keys">
       <summary>Keyboard shortcuts</summary>
       <dl>
@@ -58,19 +59,19 @@ const HTML = `
         <dt>Space</dt><dd>Shockwave</dd>
         <dt>X</dt><dd>Shuffle</dd>
         <dt>+ / -</dt><dd>Add / remove</dd>
-        <dt>F</dt><dd>Free / grab hero</dd>
-        <dt>M</dt><dd>Menu</dd>
+        <dt>F</dt><dd>Let go / pick up</dd>
+        <dt>M</dt><dd>This menu</dd>
       </dl>
     </details>
-  </form>
-  <button type="button" class="menu-toggle" aria-expanded="false"
-    aria-controls="menu-panel">Menu</button>`;
+  </form>`;
 
-/** Panel for adding, removing and customising sprites */
+/**
+ * Everything that can be done at the picnic and the campfire, for anyone using
+ * a screen reader or the Tab key. It only shows up while it's being used.
+ */
 export class Menu {
   private readonly root = document.createElement("div");
   private readonly panel: HTMLFormElement;
-  private readonly toggleButton: HTMLButtonElement;
   private count = -1;
 
   constructor(
@@ -81,16 +82,22 @@ export class Menu {
     this.root.innerHTML = HTML;
     parent.append(this.root);
     this.panel = this.find("form");
-    this.toggleButton = this.find(".menu-toggle");
 
     this.choose("character", "lilFella");
     this.choose("colour", `${CHARACTERS.lilFella.tint}`);
     this.showAttachment("attached");
 
-    this.toggleButton.addEventListener("click", () => this.toggle());
-    this.action("remove").addEventListener("click", actions.remove);
-    this.action("hero").addEventListener("click", actions.toggleHero);
-    this.action("play").addEventListener("click", actions.play);
+    const onClick = (name: string, action: () => void) =>
+      this.action(name).addEventListener("click", action);
+    onClick("play", () => {
+      this.close();
+      actions.play();
+    });
+    onClick("shockwave", actions.shockwave);
+    onClick("shuffle", actions.shuffle);
+    onClick("hero", actions.toggleHero);
+    onClick("newest", actions.sendNewest);
+    onClick("everyone", actions.sendEveryone);
     this.panel.addEventListener("submit", (e) => {
       e.preventDefault();
       this.add();
@@ -101,42 +108,14 @@ export class Menu {
       if (name !== "character") return;
       this.choose("colour", `${CHARACTERS[value as CharacterId].tint}`);
     });
-    // otherwise Space would press a clicked button again, instead of being a
-    // shortcut. Clicks made with the keyboard have no detail.
-    this.root.addEventListener("click", ({ detail, target }) => {
-      if (detail > 0) (target as Element).closest("button")?.blur();
-    });
     this.root.addEventListener("keydown", ({ key }) => {
-      if (key === "Escape" && !this.panel.hidden) this.toggle();
+      if (key === "Escape") this.close();
     });
-  }
-
-  /** Adds a sprite with the chosen look */
-  add() {
-    const chosen = new FormData(this.panel);
-    this.actions.add({
-      character: chosen.get("character") as CharacterId,
-      tint: Number(chosen.get("colour")),
-    });
-  }
-
-  /** `failed` if the game couldn't be loaded */
-  showGame(state: "ready" | "loading" | "failed") {
-    const button = this.action("play");
-    button.ariaDisabled = `${state === "loading"}`;
-    button.textContent = PLAY_LABELS[state];
-  }
-
-  close() {
-    if (!this.panel.hidden) this.toggle();
   }
 
   toggle() {
-    const hadFocus = this.panel.contains(document.activeElement);
-    this.panel.hidden = !this.panel.hidden;
-    this.toggleButton.ariaExpanded = `${!this.panel.hidden}`;
-    this.toggleButton.textContent = this.panel.hidden ? "Menu" : "Close";
-    if (hadFocus) this.toggleButton.focus();
+    if (this.root.contains(document.activeElement)) this.close();
+    else this.action("play").focus();
   }
 
   showCount(count: number) {
@@ -145,12 +124,26 @@ export class Menu {
     this.find("output").textContent = `${count} of ${MAX_SPRITES} sprites`;
     // unlike `disabled`, this doesn't take the focus away
     this.action("add").ariaDisabled = `${count >= MAX_SPRITES}`;
-    this.action("remove").ariaDisabled = `${count <= 1}`;
+    this.action("newest").ariaDisabled = `${count <= 1}`;
+    this.action("everyone").ariaDisabled = `${count <= 1}`;
   }
 
   showAttachment(attachment: Attachment) {
     this.action("hero").textContent =
-      attachment === "free" ? "Grab hero" : "Let go of hero";
+      attachment === "free" ? "Pick up the dog" : "Let go of the dog";
+  }
+
+  /** Adds a sprite with the chosen look */
+  private add() {
+    const chosen = new FormData(this.panel);
+    this.actions.add({
+      character: chosen.get("character") as CharacterId,
+      tint: Number(chosen.get("colour")),
+    });
+  }
+
+  private close() {
+    (document.activeElement as HTMLElement | null)?.blur();
   }
 
   private choose(name: string, value: string) {

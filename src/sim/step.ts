@@ -1,4 +1,5 @@
 import {
+  bounceOffSolid,
   bounceOffWalls,
   collisionResponse,
   separate,
@@ -6,7 +7,7 @@ import {
 } from "./collision";
 import { shockwave, shuffle, spawn } from "./commands";
 import { MAX_ENEMY_SPEED, speedOf } from "./world";
-import type { Body, Command, GameEvent, Slush, World } from "./world";
+import type { Body, Command, GameEvent, Slush, Solid, World } from "./world";
 
 export const TICKS_PER_SECOND = 60;
 
@@ -18,8 +19,6 @@ const DAMPING = 0.99;
 const HERO_IMPULSE = 4.6;
 /** Strength of enemies hitting each other. 2 would lose no speed at all. */
 const ENEMY_IMPULSE = 1.9;
-/** Fraction of speed kept after bouncing off the core of the slush */
-const CORE_BOUNCE = 0.4;
 /** Limits how much speed the enemy keeps, and gains from the hero, in a hit */
 const ENEMY_SPEED_KEPT = 0.9;
 const HERO_SPEED_GAINED = 1.15;
@@ -122,6 +121,9 @@ function advance(world: World, dt: number, events: GameEvent[]) {
       separate(enemy, hero);
     }
 
+    // before the walls, which have the final say on where there's room
+    for (const solid of world.solids ?? []) bounceOffSolid(enemy, solid);
+
     if (bounceOffWalls(enemy, width, height)) {
       enemy.motion = { kind: "free" };
       events.push({ type: "wall", id: enemy.id });
@@ -130,8 +132,9 @@ function advance(world: World, dt: number, events: GameEvent[]) {
     }
   }
 
-  if (world.slush) {
-    for (const enemy of enemies) bounceOffCore(enemy, world.slush);
+  const core = coreOf(world.slush);
+  if (core) {
+    for (const enemy of enemies) bounceOffSolid(enemy, core);
   }
 
   for (const hero of heroes) {
@@ -141,6 +144,12 @@ function advance(world: World, dt: number, events: GameEvent[]) {
       events.push({ type: "wall", id: hero.id });
     }
   }
+}
+
+function coreOf(slush?: Slush): Solid | null {
+  if (!slush?.core) return null;
+  const { x, y, core: radius } = slush;
+  return { x, y, radius, halfWidth: 0, halfHeight: 0 };
 }
 
 function wade(body: Body, { x, y, radius, drag, pull }: Slush, dt: number) {
@@ -155,26 +164,6 @@ function wade(body: Body, { x, y, radius, drag, pull }: Slush, dt: number) {
   const gain = (pull * dt * Math.min(distance / 50, 1)) / (distance || 1);
   body.vx = body.vx * kept + dx * gain;
   body.vy = body.vy * kept + dy * gain;
-}
-
-function bounceOffCore(body: Body, { x, y, core }: Slush) {
-  if (!core) return;
-  const dx = body.x - x;
-  const dy = body.y - y;
-  const distance = Math.hypot(dx, dy);
-  const nearest = core + body.radius;
-  if (distance >= nearest) return;
-
-  // straight up if it's exactly in the middle
-  const nx = distance === 0 ? 0 : dx / distance;
-  const ny = distance === 0 ? -1 : dy / distance;
-  body.x = x + nx * nearest;
-  body.y = y + ny * nearest;
-  body.motion = { kind: "free" };
-  const inwards = body.vx * nx + body.vy * ny;
-  if (inwards >= 0) return;
-  body.vx -= nx * inwards * (1 + CORE_BOUNCE);
-  body.vy -= ny * inwards * (1 + CORE_BOUNCE);
 }
 
 function move(body: Body, dt: number) {
