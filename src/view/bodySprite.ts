@@ -2,16 +2,22 @@ import { Sprite, Texture } from "pixi.js";
 import type { Body, CharacterId } from "../sim/world";
 
 export function createBodySprite(
-  { character, radius, x, y }: Body,
+  { character }: Body,
   textures: Record<CharacterId, Texture>,
 ) {
-  const sprite = new Sprite({
+  return new Sprite({
     texture: textures[character],
     anchor: 0.5,
-    position: { x, y },
     eventMode: "static",
     cursor: "none",
   });
-  sprite.setSize(radius * 2);
-  return sprite;
+}
+
+export function placeBodySprite(
+  sprite: Sprite,
+  { x, y, radius }: Body,
+  scale: number,
+) {
+  sprite.position.set(x * scale, y * scale);
+  sprite.setSize(radius * 2 * scale);
 }

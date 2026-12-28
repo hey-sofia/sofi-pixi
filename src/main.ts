@@ -1,12 +1,13 @@
 import { Application, isMobile, Rectangle } from "pixi.js";
-import { newGame } from "./game/newGame";
+import { DEFAULT_SPRITES, newGame } from "./game/newGame";
 import { addHeroControls } from "./input/heroControls";
 import { LocalSession } from "./session/localSession";
 import { UIButton } from "./types/ui/components/buttons";
 import { UIColors } from "./types/ui/colors";
 import { Hints } from "./ui/hints";
 import { initAssets, loadTextures } from "./utils/assets";
-import { createBodySprite } from "./view/bodySprite";
+import { createBodySprite, placeBodySprite } from "./view/bodySprite";
+import { fitWorld } from "./view/fitWorld";
 
 const X_PADDING = 20;
 const Y_PADDING = 20;
@@ -51,43 +52,54 @@ async function startGame() {
   // touch devices can't right-click, so they don't need the hints
   const hints = isMobile.any ? null : await Hints.create(app, BUTTON_AREA);
 
+  let fit = fitWorld(app.screen);
+  // e.g. ?sprites=50, to try out a full screen
+  const sprites = new URLSearchParams(location.search).get("sprites");
   const world = newGame({
-    width: app.screen.width,
-    height: app.screen.height,
-    phone: isMobile.phone,
-    enemyAngle: Math.random() * Math.PI * 2,
+    width: fit.width,
+    height: fit.height,
+    sprites: Number(sprites ?? DEFAULT_SPRITES),
+    random: Math.random,
   });
   const session = new LocalSession(world);
 
-  const sprites = new Map(
+  const bodySprites = new Map(
     world.bodies.map((body) => [body.id, createBodySprite(body, textures)]),
   );
-  app.stage.addChild(...sprites.values());
+  app.stage.addChild(...bodySprites.values());
 
   const hero = world.bodies.find(({ role }) => role === "hero")!;
-  const heroSprite = sprites.get(hero.id)!;
+  const heroSprite = bodySprites.get(hero.id)!;
   // in front of the hero, but behind everything else
   if (hints) {
     app.stage.addChildAt(hints, app.stage.getChildIndex(heroSprite) + 1);
   }
 
-  addHeroControls({
+  const refollow = addHeroControls({
     stage: app.stage,
     heroSprite,
     heroId: hero.id,
-    start: { x: hero.x, y: hero.y },
+    start: { x: hero.x * fit.scale, y: hero.y * fit.scale },
+    // the pointer can be left off screen when the window shrinks
+    toWorld: ({ x, y }) => ({
+      x: Math.min(x / fit.scale, fit.width),
+      y: Math.min(y / fit.scale, fit.height),
+    }),
     send: (command) => session.send(command),
     onAttachmentChange: (attachment) => hints?.show(attachment),
   });
-  app.renderer.on("resize", (width, height) =>
-    session.send({ type: "resize", width, height }),
-  );
+  app.renderer.on("resize", () => {
+    fit = fitWorld(app.screen);
+    session.send({ type: "resize", width: fit.width, height: fit.height });
+    refollow();
+  });
   app.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   app.ticker.add(({ deltaMS }) => {
     const { world: current } = session.advance(deltaMS / 1000);
-    for (const { id, x, y } of current.bodies) {
-      sprites.get(id)?.position.set(x, y);
+    for (const body of current.bodies) {
+      const sprite = bodySprites.get(body.id);
+      if (sprite) placeBodySprite(sprite, body, fit.scale);
     }
   });
 

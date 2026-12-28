@@ -32,8 +32,11 @@ export function collisionResponse(
   return { x: impulse * nx, y: impulse * ny };
 }
 
-/** Moves `a` directly away from `b` until they no longer overlap */
-export function separate(a: Body, b: Body) {
+/**
+ * Moves two bodies directly apart until they no longer overlap.
+ * @param share How much of the distance `a` moves, with `b` moving the rest
+ */
+export function separate(a: Body, b: Body, share = 1) {
   const dx = a.x - b.x;
   const dy = a.y - b.y;
   const gap = Math.hypot(dx, dy);
@@ -41,8 +44,12 @@ export function separate(a: Body, b: Body) {
   if (overlap <= 0) return;
 
   // if perfectly stacked any direction will do
-  a.x += (gap === 0 ? 1 : dx / gap) * overlap;
-  a.y += (gap === 0 ? 0 : dy / gap) * overlap;
+  const x = (gap === 0 ? 1 : dx / gap) * overlap;
+  const y = (gap === 0 ? 0 : dy / gap) * overlap;
+  a.x += x * share;
+  a.y += y * share;
+  b.x -= x * (1 - share);
+  b.y -= y * (1 - share);
 }
 
 /**

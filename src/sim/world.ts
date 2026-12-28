@@ -8,7 +8,7 @@ export type Motion =
   | { kind: "floating" }
   | { kind: "free" };
 
-/** Speeds are in pixels per tick */
+/** Measured in world units, and speeds in world units per tick */
 export type Body = {
   id: string;
   role: "hero" | "enemy";
@@ -26,7 +26,6 @@ export type Body = {
 export type World = {
   width: number;
   height: number;
-  impulsePower: number;
   bodies: Body[];
 };
 
@@ -37,6 +36,6 @@ export type Command =
   | { type: "resize"; width: number; height: number };
 
 export type GameEvent =
-  { type: "hit"; hero: string; enemy: string } | { type: "wall"; id: string };
+  { type: "hit"; a: string; b: string } | { type: "wall"; id: string };
 
 export const speedOf = ({ vx, vy }: Body) => Math.hypot(vx, vy);

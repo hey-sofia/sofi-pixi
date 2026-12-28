@@ -45,7 +45,6 @@ function play(scene: Scene) {
   let shown: World = {
     width,
     height,
-    impulsePower: 4.6,
     bodies: [hero, enemy],
   };
   const session = new LocalSession(structuredClone(shown));
@@ -266,8 +265,8 @@ describe("a command sent between ticks", () => {
     expect(game.enemy().x).toBeGreaterThan(shown.x);
     expect(game.events).toContainEqual({
       type: "hit",
-      hero: "hero",
-      enemy: "enemy",
+      a: "hero",
+      b: "enemy",
     });
   });
 
@@ -295,7 +294,7 @@ describe("events", () => {
     game.run(1.2, 120);
 
     expect(game.events).toEqual([
-      { type: "hit", hero: "hero", enemy: "enemy" },
+      { type: "hit", a: "hero", b: "enemy" },
       { type: "wall", id: "enemy" },
     ]);
   });

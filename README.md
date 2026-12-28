@@ -27,8 +27,8 @@ Key:
 
 - ~~Polish out-of-bounds logic (a bit janky atm)~~
 - Menus + basic UI
-- UI/Sprite size adapted for different screen sizes
-- More sprites on-screen at once
+- UI size adapted for different screen sizes (sprites already are)
+- ~~More sprites on-screen at once~~
 - Ability for player to add sprites on-demand
   - Some customisation options would be cool too!
 - Use sprite sheets instead of individual textures for sprites for improved efficiency
