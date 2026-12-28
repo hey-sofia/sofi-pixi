@@ -1,20 +1,12 @@
-import { Application, isMobile, Point, Rectangle, Renderer } from "pixi.js";
-import { updateWorld, World } from "./physics/simulation";
+import { Application, isMobile, Rectangle } from "pixi.js";
+import { newGame } from "./game/newGame";
+import { addHeroControls } from "./input/heroControls";
+import { LocalSession } from "./session/localSession";
 import { UIButton } from "./types/ui/components/buttons";
 import { UIColors } from "./types/ui/colors";
-import { addGameObjects as loadGameObjects } from "./game/objects";
-import { initAssets } from "./utils/assets";
-
-const ENEMY_FLOAT_SPEED = 2.7;
-
-const IMPULSE_POWER_DESKTOP = 4.6;
-const IMPULSE_POWER_MOBILE = 4.4;
-
-const SPRITE_WIDTH_DESKTOP = 100;
-const SPRITE_WIDTH_MOBILE = 90;
-
-const SPRITE_RADIUS_DESKTOP = 50;
-const SPRITE_RADIUS_MOBILE = 45;
+import { Hints } from "./ui/hints";
+import { initAssets, loadTextures } from "./utils/assets";
+import { createBodySprite } from "./view/bodySprite";
 
 const X_PADDING = 20;
 const Y_PADDING = 20;
@@ -55,47 +47,52 @@ async function startGame() {
 
   app.stage.addChild(button);
 
-  // Sprite adjustments for Mobile
-  const spriteSize = isMobile.phone
-    ? SPRITE_WIDTH_MOBILE
-    : SPRITE_WIDTH_DESKTOP;
-  const spriteRadius = isMobile.phone
-    ? SPRITE_RADIUS_MOBILE
-    : SPRITE_RADIUS_DESKTOP;
-  const impulsePower = isMobile.phone
-    ? IMPULSE_POWER_MOBILE
-    : IMPULSE_POWER_DESKTOP;
+  const textures = await loadTextures();
+  // touch devices can't right-click, so they don't need the hints
+  const hints = isMobile.any ? null : await Hints.create(app, BUTTON_AREA);
 
-  // Add game objects (character sprites, mouse point etc.)
-  const { hero, enemy, mousePoint } = await loadGameObjects(
-    app,
-    spriteSize,
-    spriteRadius,
-    BUTTON_AREA,
+  const world = newGame({
+    width: app.screen.width,
+    height: app.screen.height,
+    phone: isMobile.phone,
+    enemyAngle: Math.random() * Math.PI * 2,
+  });
+  const session = new LocalSession(world);
+
+  const sprites = new Map(
+    world.bodies.map((body) => [body.id, createBodySprite(body, textures)]),
   );
+  app.stage.addChild(...sprites.values());
 
-  // assets loaded, show stage
+  const hero = world.bodies.find(({ role }) => role === "hero")!;
+  const heroSprite = sprites.get(hero.id)!;
+  // in front of the hero, but behind everything else
+  if (hints) {
+    app.stage.addChildAt(hints, app.stage.getChildIndex(heroSprite) + 1);
+  }
+
+  addHeroControls({
+    stage: app.stage,
+    heroSprite,
+    heroId: hero.id,
+    start: { x: hero.x, y: hero.y },
+    send: (command) => session.send(command),
+    onAttachmentChange: (attachment) => hints?.show(attachment),
+  });
+  app.renderer.on("resize", (width, height) =>
+    session.send({ type: "resize", width, height }),
+  );
+  app.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  app.ticker.add(({ deltaMS }) => {
+    const { world: current } = session.advance(deltaMS / 1000);
+    for (const { id, x, y } of current.bodies) {
+      sprites.get(id)?.position.set(x, y);
+    }
+  });
+
+  // everything's loaded, show stage
   app.stage.visible = true;
-
-  // event handlers
-  addEventHandlers(app, mousePoint);
-
-  // random initial path for enemy
-  const enemyStartingAngle = Math.random() * Math.PI * 2;
-  enemy.velocity.set(
-    Math.cos(enemyStartingAngle) * ENEMY_FLOAT_SPEED,
-    Math.sin(enemyStartingAngle) * ENEMY_FLOAT_SPEED,
-  );
-
-  const world: World = {
-    hero,
-    enemy,
-    mousePoint,
-    screen: app.screen,
-    impulsePower,
-    hasCollided: false,
-  };
-  app.ticker.add((ticker) => updateWorld(world, ticker.deltaTime));
 }
 
 startGame().catch((error) => {
@@ -107,16 +104,3 @@ startGame().catch((error) => {
     "Something went wrong while loading. Try refreshing the page.";
   document.getElementById("app")!.appendChild(message);
 });
-
-function addEventHandlers(app: Application<Renderer>, mousePoint: Point) {
-  // Disable default context menu
-  app.canvas.addEventListener("contextmenu", (e) => {
-    e.preventDefault();
-  });
-
-  // follow mouse, finger or pen
-  app.stage.on("pointermove", (e) => {
-    mousePoint.x = e.global.x;
-    mousePoint.y = e.global.y;
-  });
-}
