@@ -9,6 +9,7 @@ import { uiLabel } from "../text/labels";
 
 export type UIButtonOptions = LayoutContainerOptions & {
   labelText: string;
+  onPress: () => void;
 };
 
 /** Basic UI button component */
@@ -40,6 +41,7 @@ export class UIButton extends LayoutContainer {
     this.addChild(this.uiLabel);
 
     this.setEventHandlers();
+    this.on("pointertap", o.onPress);
     ticker.add((t) => this.animate(t.deltaMS / 1000), this);
   }
 
