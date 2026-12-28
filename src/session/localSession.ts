@@ -2,36 +2,20 @@ import { step, TICKS_PER_SECOND } from "../sim/step";
 import type { Command, GameEvent, World } from "../sim/world";
 
 /**
- * Runs a world on this device in fixed ticks, so that it behaves the same
- * whatever the frame rate.
+ * Runs a world on this device. Every frame moves the real world on, rather
+ * than drawing a prediction of it, so nothing on screen is ever taken back.
  */
 export class LocalSession {
-  private pending: Command[] = [];
-  /** Time since the last tick, as a fraction of a tick */
-  private elapsed = 0;
-
   constructor(private readonly world: World) {}
 
+  /** Applies a command from this moment on */
   send(command: Command) {
-    this.pending.push(command);
+    step(this.world, [command], 0);
   }
 
-  /**
-   * Moves time on, and returns what happened along with the world to draw.
-   * That world is a copy, brought forward to this exact moment, so motion is
-   * smooth on any screen and the hero doesn't lag behind the pointer.
-   */
-  advance(seconds: number): { world: World; events: GameEvent[] } {
-    const events: GameEvent[] = [];
-    this.elapsed += seconds * TICKS_PER_SECOND;
-    while (this.elapsed >= 1) {
-      events.push(...step(this.world, this.pending));
-      this.pending = [];
-      this.elapsed -= 1;
-    }
-
-    const world = structuredClone(this.world);
-    step(world, this.pending, this.elapsed);
-    return { world, events };
+  /** Moves time on, and returns what happened along with the world to draw */
+  advance(seconds: number): { world: Readonly<World>; events: GameEvent[] } {
+    const events = step(this.world, [], seconds * TICKS_PER_SECOND);
+    return { world: this.world, events };
   }
 }

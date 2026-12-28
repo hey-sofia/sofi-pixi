@@ -250,6 +250,41 @@ describe("commands", () => {
   });
 });
 
+describe("a command sent between ticks", () => {
+  it("doesn't undo a hit that was already shown", () => {
+    const game = play({
+      hero: { x: 200, y: 450 },
+      enemy: { x: 330, y: 450 },
+    });
+    game.follow(900, 450);
+    game.run(1 / 120, 120);
+    const shown = game.enemy();
+    game.follow(200, 100);
+    game.run(1 / 120, 120);
+
+    expect(shown.x).toBeGreaterThan(330);
+    expect(game.enemy().x).toBeGreaterThan(shown.x);
+    expect(game.events).toContainEqual({
+      type: "hit",
+      hero: "hero",
+      enemy: "enemy",
+    });
+  });
+
+  it("doesn't undo a flick that was already shown", () => {
+    const game = play({ hero: { x: 200, y: 200 } });
+    game.follow(900, 200);
+    game.run(1 / 120, 120);
+    const shown = game.hero();
+    game.release();
+    game.run(1 / 120, 120);
+
+    expect(shown.x).toBeGreaterThan(200);
+    expect(game.hero().x).toBeGreaterThan(shown.x);
+    expect(game.hero().vx).toBeGreaterThan(0);
+  });
+});
+
 describe("events", () => {
   it("report hits and wall bounces once each", () => {
     const game = play({
