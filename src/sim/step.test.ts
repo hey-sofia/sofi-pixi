@@ -6,6 +6,7 @@ const enemy = (id: string, body: Partial<Body>): Body => ({
   id,
   role: "enemy",
   character: "lilFella",
+  tint: 0xffffff,
   x: 0,
   y: 450,
   vx: 0,
@@ -20,6 +21,7 @@ const worldOf = (...bodies: Body[]): World => ({
   width: 1600,
   height: 900,
   bodies,
+  nextEnemy: 1,
 });
 
 describe("enemies hitting each other", () => {

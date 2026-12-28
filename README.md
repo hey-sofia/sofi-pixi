@@ -16,7 +16,7 @@ Go to [pixi.sofia.bio](https://pixi.sofia.bio) to see it in action!
 | Collision response     | ✅  |
 | Out-of-bounds logic    | ✅  |
 | Adjustments for mobile | 🔨  |
-| Menus + basic UI       | 🔨  |
+| Menus + basic UI       | ✅  |
 
 Key:
 ✅ Complete (or mostly complete with room for tweaks later)
@@ -26,18 +26,18 @@ Key:
 ## todo
 
 - ~~Polish out-of-bounds logic (a bit janky atm)~~
-- Menus + basic UI
+- ~~Menus + basic UI~~
 - UI size adapted for different screen sizes (sprites already are)
 - ~~More sprites on-screen at once~~
-- Ability for player to add sprites on-demand
-  - Some customisation options would be cool too!
+- ~~Ability for player to add sprites on-demand~~
+  - ~~Some customisation options would be cool too!~~
 - Use sprite sheets instead of individual textures for sprites for improved efficiency
 - Animated sprites
   - Facial expression/pose changes
   - Reactions to certain events e.g. colliding into things, idle, moving at supersonic speeds.
 - Alternative modes of interaction
-  - Buttons to trigger different effects
-  - Keyboard input
+  - ~~Buttons to trigger different effects~~
+  - ~~Keyboard input~~
   - Handling for custom events e.g. gyro, accelerometer, and anything else that isn't too invasive to listen for.
 - Persistency
   - Probably via local storage initially, with view to move to something more robust when required for other things like...

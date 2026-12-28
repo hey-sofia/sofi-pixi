@@ -23,6 +23,7 @@ function play(scene: Scene) {
     id: "hero",
     role: "hero",
     character: "logo",
+    tint: 0xffffff,
     vx: 0,
     vy: 0,
     radius: RADIUS,
@@ -34,6 +35,7 @@ function play(scene: Scene) {
     id: "enemy",
     role: "enemy",
     character: "lilFella",
+    tint: 0xffffff,
     vx: 0,
     vy: 0,
     radius: RADIUS,
@@ -46,6 +48,7 @@ function play(scene: Scene) {
     width,
     height,
     bodies: [hero, enemy],
+    nextEnemy: 1,
   };
   const session = new LocalSession(structuredClone(shown));
   const events: GameEvent[] = [];

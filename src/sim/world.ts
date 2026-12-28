@@ -2,6 +2,10 @@ export type Vec = { x: number; y: number };
 
 export type CharacterId = "logo" | "lilFella";
 
+/** Including the hero */
+export const MAX_SPRITES = 50;
+export const MAX_ENEMY_SPEED = 80;
+
 export type Motion =
   | { kind: "following"; target: Vec }
   /** Constant speed until it hits something */
@@ -13,6 +17,8 @@ export type Body = {
   id: string;
   role: "hero" | "enemy";
   character: CharacterId;
+  /** Colour of the character's body, e.g. 0xffffff */
+  tint: number;
   x: number;
   y: number;
   vx: number;
@@ -27,13 +33,29 @@ export type World = {
   width: number;
   height: number;
   bodies: Body[];
+  /** Number of the next enemy, so that ids are never reused */
+  nextEnemy: number;
 };
 
 /** The only way to change a world from outside the simulation */
 export type Command =
   | { type: "follow"; id: string; target: Vec }
   | { type: "release"; id: string }
-  | { type: "resize"; width: number; height: number };
+  | { type: "resize"; width: number; height: number }
+  | {
+      type: "spawn";
+      character: CharacterId;
+      tint: number;
+      at: Vec;
+      /** Direction it starts floating in, in radians */
+      angle: number;
+    }
+  /** Only enemies can be removed */
+  | { type: "remove"; id: string }
+  /** Blasts enemies away from the body with this id */
+  | { type: "shockwave"; id: string }
+  /** Sends enemies off in all directions, the first of them at `angle` */
+  | { type: "shuffle"; angle: number };
 
 export type GameEvent =
   { type: "hit"; a: string; b: string } | { type: "wall"; id: string };

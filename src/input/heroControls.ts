@@ -12,28 +12,33 @@ const AFTER_RIGHT_CLICK: Record<Attachment, Attachment> = {
 
 type Options = {
   stage: Container;
+  screen: { readonly width: number; readonly height: number };
   heroSprite: Container;
   heroId: string;
-  /** Where the hero heads until the pointer first moves, on screen */
-  start: Vec;
+  /** Where the hero is on screen */
+  heroPosition: () => Vec;
   toWorld: (onScreen: Vec) => Vec;
   send: (command: Command) => void;
   onAttachmentChange: (attachment: Attachment) => void;
 };
 
-/**
- * Makes a hero follow the mouse, finger or pen, until it's right-clicked.
- * @returns a function to call when the screen's scale changes
- */
+/** Makes a hero follow the mouse, finger, pen or keyboard, until it's freed */
 export function addHeroControls(options: Options) {
-  const { stage, heroSprite, heroId, toWorld, send, onAttachmentChange } =
-    options;
+  const { stage, heroSprite, heroId, heroPosition, toWorld, send } = options;
   let attachment: Attachment = "attached";
-  let pointer = options.start;
+  /** Where the hero is heading, on screen */
+  let pointer = heroPosition();
 
   const follow = () => {
     if (attachment === "free") return;
     send({ type: "follow", id: heroId, target: toWorld(pointer) });
+  };
+
+  const attach = (next: Attachment) => {
+    attachment = next;
+    if (next === "free") send({ type: "release", id: heroId });
+    else follow();
+    options.onAttachmentChange(next);
   };
 
   stage.on("pointermove", ({ global }) => {
@@ -41,14 +46,27 @@ export function addHeroControls(options: Options) {
     follow();
   });
 
-  // TODO: Look into how this should be handled on mobile
-  if (isMobile.phone) return follow;
+  // phones can't right-click, so they free the hero from the menu instead
+  if (!isMobile.phone) {
+    heroSprite.on("rightdown", () => attach(AFTER_RIGHT_CLICK[attachment]));
+  }
 
-  heroSprite.on("rightdown", () => {
-    attachment = AFTER_RIGHT_CLICK[attachment];
-    if (attachment === "free") send({ type: "release", id: heroId });
-    else follow();
-    onAttachmentChange(attachment);
-  });
-  return follow;
+  return {
+    /** Call when the screen's scale changes */
+    refollow: follow,
+    toggle: () => attach(attachment === "free" ? "attached" : "free"),
+    /** Moves the hero by a distance on screen, taking hold of it if needed */
+    nudge(dx: number, dy: number) {
+      if (attachment === "free") {
+        pointer = heroPosition();
+        attach("attached");
+      }
+      const { width, height } = options.screen;
+      pointer = {
+        x: Math.min(Math.max(pointer.x + dx, 0), width),
+        y: Math.min(Math.max(pointer.y + dy, 0), height),
+      };
+      follow();
+    },
+  };
 }

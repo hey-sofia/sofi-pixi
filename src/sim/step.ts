@@ -4,7 +4,8 @@ import {
   separate,
   touching,
 } from "./collision";
-import { speedOf } from "./world";
+import { shockwave, shuffle, spawn } from "./commands";
+import { MAX_ENEMY_SPEED, speedOf } from "./world";
 import type { Body, Command, GameEvent, World } from "./world";
 
 export const TICKS_PER_SECOND = 60;
@@ -13,7 +14,6 @@ export const TICKS_PER_SECOND = 60;
 const FOLLOW_SPEED = 0.4;
 /** Fraction of velocity kept per tick */
 const DAMPING = 0.99;
-const MAX_ENEMY_SPEED = 80;
 /** Strength of a hero hitting an enemy */
 const HERO_IMPULSE = 4.6;
 /** Strength of enemies hitting each other. 2 would lose no speed at all. */
@@ -47,18 +47,34 @@ export function step(
 }
 
 function apply(world: World, command: Command) {
-  if (command.type === "resize") {
-    world.width = command.width;
-    world.height = command.height;
-    return;
+  switch (command.type) {
+    case "resize":
+      world.width = command.width;
+      world.height = command.height;
+      return;
+    case "spawn":
+      return spawn(world, command);
+    case "remove":
+      world.bodies = world.bodies.filter(
+        ({ id, role }) => id !== command.id || role === "hero",
+      );
+      return;
+    case "shuffle":
+      return shuffle(world, command.angle);
   }
 
   const body = world.bodies.find(({ id }) => id === command.id);
   if (!body) return;
-  body.motion =
-    command.type === "follow"
-      ? { kind: "following", target: command.target }
-      : { kind: "free" };
+  switch (command.type) {
+    case "follow":
+      body.motion = { kind: "following", target: command.target };
+      return;
+    case "release":
+      body.motion = { kind: "free" };
+      return;
+    case "shockwave":
+      return shockwave(world, body);
+  }
 }
 
 function sliceSize({ bodies }: World) {

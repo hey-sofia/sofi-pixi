@@ -1,10 +1,9 @@
-import type { Body, World } from "../sim/world";
+import { RADIUS, spawn } from "../sim/commands";
+import { MAX_SPRITES } from "../sim/world";
+import type { World } from "../sim/world";
+import { CHARACTERS } from "./looks";
 
 export const DEFAULT_SPRITES = 6;
-export const MAX_SPRITES = 50;
-
-const RADIUS = 50;
-const ENEMY_FLOAT_SPEED = 2.7;
 
 type Options = {
   width: number;
@@ -28,19 +27,25 @@ export function newGame({ width, height, sprites, random }: Options): World {
   }));
   const [heroStart] = spots.splice(Math.floor(columns / 2), 1);
 
-  const bodies: Body[] = [
-    {
-      id: "hero",
-      role: "hero",
-      character: "logo",
-      ...heroStart,
-      vx: 0,
-      vy: 0,
-      radius: RADIUS,
-      mass: 1,
-      motion: { kind: "following", target: heroStart },
-    },
-  ];
+  const world: World = {
+    width,
+    height,
+    nextEnemy: 1,
+    bodies: [
+      {
+        id: "hero",
+        role: "hero",
+        character: "logo",
+        tint: CHARACTERS.logo.tint,
+        ...heroStart,
+        vx: 0,
+        vy: 0,
+        radius: RADIUS,
+        mass: 1,
+        motion: { kind: "following", target: heroStart },
+      },
+    ],
+  };
 
   /** Somewhere in the cell that doesn't stick out of it */
   const nudge = (size: number) =>
@@ -48,20 +53,14 @@ export function newGame({ width, height, sprites, random }: Options): World {
 
   for (let i = 1; i < count; i++) {
     const [spot] = spots.splice(Math.floor(random() * spots.length), 1);
-    const angle = random() * Math.PI * 2;
-    bodies.push({
-      id: `enemy-${i}`,
-      role: "enemy",
+    spawn(world, {
+      type: "spawn",
       character: "lilFella",
-      x: spot.x + nudge(cell.width),
-      y: spot.y + nudge(cell.height),
-      vx: Math.cos(angle) * ENEMY_FLOAT_SPEED,
-      vy: Math.sin(angle) * ENEMY_FLOAT_SPEED,
-      radius: RADIUS,
-      mass: 3,
-      motion: { kind: "floating" },
+      tint: CHARACTERS.lilFella.tint,
+      at: { x: spot.x + nudge(cell.width), y: spot.y + nudge(cell.height) },
+      angle: random() * Math.PI * 2,
     });
   }
 
-  return { width, height, bodies };
+  return world;
 }
