@@ -1,3 +1,5 @@
+import { isNewBest } from "../game/bests";
+import type { Bests, Result, Win } from "../game/bests";
 import { countRosy, HOLD, LEVELS } from "../game/campfire";
 import type { CampfireGame } from "../game/campfire";
 import "./campfire.css";
@@ -10,13 +12,37 @@ const HTML = `
   <section class="campfire-panel" aria-live="polite">
     <h2></h2>
     <p></p>
+    <p class="campfire-best"></p>
     <button type="button" data-action="next"></button>
   </section>`;
 
 function duration(seconds: number) {
-  const whole = Math.round(seconds);
-  const minutes = Math.floor(whole / 60);
-  return minutes > 0 ? `${minutes}m ${whole % 60}s` : `${whole}s`;
+  const tenths = Math.round(seconds * 10);
+  const minutes = Math.floor(tenths / 600);
+  const rest = `${((tenths % 600) / 10).toFixed(1)}s`;
+  return minutes > 0 ? `${minutes}m ${rest}` : rest;
+}
+
+/** How a time compares with the best one before it */
+function comparison(result: Result) {
+  const { time, previous } = result;
+  if (previous === null) return "That's your time to beat.";
+  return isNewBest(result)
+    ? `New best! ${duration(previous - time)} faster.`
+    : `Your best is ${duration(previous)}.`;
+}
+
+/** What to say about best times between levels, if anything */
+function bestLine({ phase }: CampfireGame, { total }: Bests, win: Win | null) {
+  if (phase === "ready") {
+    return total === null ? "" : `Best game: ${duration(total)}`;
+  }
+  if (!win) return "";
+  if (!win.total) return comparison(win.round);
+  const lastRound = isNewBest(win.round)
+    ? ` New best for the last round too: ${duration(win.round.time)}.`
+    : "";
+  return comparison(win.total) + lastRound;
 }
 
 function status(game: CampfireGame) {
@@ -63,6 +89,7 @@ export class CampfireHud {
   private readonly root = document.createElement("div");
   private readonly status: HTMLOutputElement;
   private readonly panel: HTMLElement;
+  private readonly best: HTMLElement;
   private readonly nextButton: HTMLButtonElement;
   private phase?: CampfireGame["phase"];
 
@@ -73,6 +100,7 @@ export class CampfireHud {
     parent.append(this.root);
     this.status = this.root.querySelector("output")!;
     this.panel = this.root.querySelector("section")!;
+    this.best = this.root.querySelector(".campfire-best")!;
     this.nextButton = this.root.querySelector('[data-action="next"]')!;
     this.nextButton.addEventListener("click", next);
     this.root
@@ -80,7 +108,8 @@ export class CampfireHud {
       .addEventListener("click", leave);
   }
 
-  show(game: CampfireGame) {
+  /** `win` is how the last round went, if one's been won */
+  show(game: CampfireGame, bests: Bests, win: Win | null) {
     this.root.hidden = false;
     const text = status(game);
     if (this.status.textContent !== text) this.status.textContent = text;
@@ -93,6 +122,10 @@ export class CampfireHud {
     const [heading, message, button] = content;
     this.panel.querySelector("h2")!.textContent = heading;
     this.panel.querySelector("p")!.textContent = message;
+    this.best.textContent = bestLine(game, bests, win);
+    this.best.hidden = !this.best.textContent;
+    const result = win?.total ?? win?.round;
+    this.best.classList.toggle("is-new", !!result && isNewBest(result));
     this.nextButton.textContent = button;
     this.nextButton.focus();
   }

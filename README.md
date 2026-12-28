@@ -18,11 +18,14 @@ Go to [pixi.sofia.bio](https://pixi.sofia.bio) to see it in action!
 | Adjustments for mobile | 🔨  |
 | Menus + basic UI       | ✅  |
 | Friendly Fire (game)   | ✅  |
+| Saving                 | ✅  |
 
 The menu is part of the world: bring the dog over to something, and hold them there to pick it. Things that are harder to undo take longer.
 
 - The picnic has everything for the sandbox, like adding friends or sending them home.
 - The campfire starts Friendly Fire, where you knock the cold lil fellas over to the fire.
+
+Your friends in the sandbox and your best times are saved in your own browser, and nowhere else. Send everyone home to start the next visit afresh.
 
 There's an ordinary menu for screen readers and keyboards too. Press Tab or M to get to it.
 
@@ -48,7 +51,7 @@ Key:
   - ~~Keyboard input~~
   - Handling for custom events e.g. gyro, accelerometer, and anything else that isn't too invasive to listen for.
 - Persistency
-  - Probably via local storage initially, with view to move to something more robust when required for other things like...
+  - ~~Local storage~~, with view to move to something more robust when required for other things like...
 - Real-time multiplayer
   - Likely via socket.io and a simple node service with sqlite that ensures connected clients are all synced and their states are persisted.
   - For persistence clients will need to auth with the server, but given this is just a silly browser game I'd like to keep things as lightweight and friction-less as possible. Maybe some kind of simple hash-based auth system could work?

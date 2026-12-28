@@ -2,20 +2,33 @@ import { RADIUS, spawn } from "../sim/commands";
 import { MAX_SPRITES } from "../sim/world";
 import type { World } from "../sim/world";
 import { CHARACTERS } from "./looks";
+import type { Look } from "./looks";
 
 export const DEFAULT_SPRITES = 6;
+const DEFAULT_LOOK: Look = {
+  character: "lilFella",
+  tint: CHARACTERS.lilFella.tint,
+};
 
 type Options = {
   width: number;
   height: number;
   /** How many to start with, including the hero */
   sprites: number;
+  /** What the enemies look like. They're all lil fellas otherwise. */
+  looks?: Look[];
   /** Returns a number from 0 up to 1, like `Math.random` */
   random: () => number;
 };
 
 /** Spreads a hero and some enemies out over a grid, so that none overlap */
-export function newGame({ width, height, sprites, random }: Options): World {
+export function newGame({
+  width,
+  height,
+  sprites,
+  looks = [],
+  random,
+}: Options): World {
   const count = Math.min(Math.max(Math.floor(sprites) || 1, 1), MAX_SPRITES);
   const columns = Math.ceil(Math.sqrt((count * width) / height)) || 1;
   const rows = Math.ceil(count / columns);
@@ -53,11 +66,12 @@ export function newGame({ width, height, sprites, random }: Options): World {
     (random() - 0.5) * Math.max(size - RADIUS * 2, 0);
 
   for (let i = 1; i < count; i++) {
+    const look = looks[i - 1] ?? DEFAULT_LOOK;
     const [spot] = spots.splice(Math.floor(random() * spots.length), 1);
     spawn(world, {
       type: "spawn",
-      character: "lilFella",
-      tint: CHARACTERS.lilFella.tint,
+      character: look.character,
+      tint: look.tint,
       at: { x: spot.x + nudge(cell.width), y: spot.y + nudge(cell.height) },
       angle: random() * Math.PI * 2,
     });
