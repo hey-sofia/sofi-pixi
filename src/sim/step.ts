@@ -14,6 +14,10 @@ const FOLLOW_SPEED = 0.4;
 /** Fraction of velocity kept per tick */
 const DAMPING = 0.99;
 const MAX_ENEMY_SPEED = 80;
+/** Strength of a hero hitting an enemy */
+const HERO_IMPULSE = 4.6;
+/** Strength of enemies hitting each other. 2 would lose no speed at all. */
+const ENEMY_IMPULSE = 1.9;
 /** Limits how much speed the enemy keeps, and gains from the hero, in a hit */
 const ENEMY_SPEED_KEPT = 0.9;
 const HERO_SPEED_GAINED = 1.15;
@@ -75,18 +79,24 @@ function sliceSize({ bodies }: World) {
 }
 
 function advance(world: World, dt: number, events: GameEvent[]) {
-  const { bodies, width, height, impulsePower } = world;
+  const { bodies, width, height } = world;
   const heroes = bodies.filter(({ role }) => role === "hero");
   const enemies = bodies.filter(({ role }) => role === "enemy");
 
   for (const body of bodies) move(body, dt);
 
+  for (let i = 0; i < enemies.length; i++) {
+    for (let j = i + 1; j < enemies.length; j++) {
+      bump(enemies[i], enemies[j], events);
+    }
+  }
+
   for (const enemy of enemies) {
     for (const hero of heroes) {
       if (!touching(hero, enemy)) continue;
       enemy.motion = { kind: "free" };
-      if (hit(hero, enemy, impulsePower)) {
-        events.push({ type: "hit", hero: hero.id, enemy: enemy.id });
+      if (hit(hero, enemy)) {
+        events.push({ type: "hit", a: hero.id, b: enemy.id });
       }
       separate(enemy, hero);
     }
@@ -133,9 +143,26 @@ function move(body: Body, dt: number) {
   body.y += body.vy * dt;
 }
 
+/** Two enemies share the impact evenly, according to their masses */
+function bump(a: Body, b: Body, events: GameEvent[]) {
+  if (!touching(a, b)) return;
+  a.motion = { kind: "free" };
+  b.motion = { kind: "free" };
+
+  const push = collisionResponse(a, b, ENEMY_IMPULSE);
+  if (push) {
+    a.vx -= push.x * b.mass;
+    a.vy -= push.y * b.mass;
+    b.vx += push.x * a.mass;
+    b.vy += push.y * a.mass;
+    events.push({ type: "hit", a: a.id, b: b.id });
+  }
+  separate(a, b, 0.5);
+}
+
 /** Small impact on the hero, big impact on the enemy */
-function hit(hero: Body, enemy: Body, impulsePower: number) {
-  const push = collisionResponse(enemy, hero, impulsePower);
+function hit(hero: Body, enemy: Body) {
+  const push = collisionResponse(enemy, hero, HERO_IMPULSE);
   if (!push) return false;
 
   // without this an enemy trapped against a wall gets faster and faster

@@ -14,27 +14,35 @@ type Options = {
   stage: Container;
   heroSprite: Container;
   heroId: string;
-  /** Where the hero heads until the pointer first moves */
+  /** Where the hero heads until the pointer first moves, on screen */
   start: Vec;
+  toWorld: (onScreen: Vec) => Vec;
   send: (command: Command) => void;
   onAttachmentChange: (attachment: Attachment) => void;
 };
 
-/** Makes a hero follow the mouse, finger or pen, until it's right-clicked */
+/**
+ * Makes a hero follow the mouse, finger or pen, until it's right-clicked.
+ * @returns a function to call when the screen's scale changes
+ */
 export function addHeroControls(options: Options) {
-  const { stage, heroSprite, heroId, send, onAttachmentChange } = options;
+  const { stage, heroSprite, heroId, toWorld, send, onAttachmentChange } =
+    options;
   let attachment: Attachment = "attached";
   let pointer = options.start;
 
-  const follow = () => send({ type: "follow", id: heroId, target: pointer });
+  const follow = () => {
+    if (attachment === "free") return;
+    send({ type: "follow", id: heroId, target: toWorld(pointer) });
+  };
 
   stage.on("pointermove", ({ global }) => {
     pointer = { x: global.x, y: global.y };
-    if (attachment !== "free") follow();
+    follow();
   });
 
   // TODO: Look into how this should be handled on mobile
-  if (isMobile.phone) return;
+  if (isMobile.phone) return follow;
 
   heroSprite.on("rightdown", () => {
     attachment = AFTER_RIGHT_CLICK[attachment];
@@ -42,4 +50,5 @@ export function addHeroControls(options: Options) {
     else follow();
     onAttachmentChange(attachment);
   });
+  return follow;
 }
