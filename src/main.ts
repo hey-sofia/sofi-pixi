@@ -49,7 +49,14 @@ function addButton(
 async function startGame() {
   // initialise PixiJS
   const app = new Application();
-  await app.init({ backgroundAlpha: 0, resizeTo: window });
+  await app.init({
+    backgroundAlpha: 0,
+    resizeTo: window,
+    antialias: true,
+    // sharp on high-resolution screens
+    autoDensity: true,
+    resolution: window.devicePixelRatio,
+  });
   document.getElementById("pixi-container")!.appendChild(app.canvas);
   app.stage.eventMode = "static";
   app.stage.cursor = "auto";
@@ -148,8 +155,9 @@ async function startGame() {
       heroControls.nudge(direction.x * distance, direction.y * distance);
     }
 
-    const { world: current } = session.advance(deltaMS / 1000);
-    sprites.draw(current, fit.scale);
+    const seconds = deltaMS / 1000;
+    const { world: current } = session.advance(seconds);
+    sprites.draw(current, fit.scale, seconds);
     menu.showCount(current.bodies.length);
   });
 
