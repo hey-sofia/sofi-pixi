@@ -190,6 +190,7 @@ export function solidPlaces(places: Places, size: Size): Solid[] {
   const width = besides < RADIUS * 2 ? size.width * 2 : picnic.width;
   // carries on below the screen, so that everyone is pushed up and out
   const height = size.height;
+  const beyond = size.width;
   return [
     {
       x: picnic.x,
@@ -198,7 +199,15 @@ export function solidPlaces(places: Places, size: Size): Solid[] {
       halfHeight: height / 2 - corner,
       radius: corner,
     },
-    { x, y, radius, halfWidth: 0, halfHeight: 0 },
+    // carries on past the corner of the screen, so that nobody who's behind the
+    // fire gets pushed into the corner and stuck there
+    {
+      x: x + beyond,
+      y: y - beyond,
+      halfWidth: beyond,
+      halfHeight: beyond,
+      radius,
+    },
   ];
 }
 
