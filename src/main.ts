@@ -330,7 +330,12 @@ async function startGame() {
     const seconds = deltaMS / 1000;
     if (!game) updateSandbox(seconds);
     // everyone waits until the player is ready
-    if (game?.phase !== "ready") session.advance(seconds);
+    const bumped = new Set<string>();
+    if (game?.phase !== "ready") {
+      for (const event of session.advance(seconds).events) {
+        if (event.type === "hit") bumped.add(event.a).add(event.b);
+      }
+    }
 
     // out of the way of what's underneath
     const small =
@@ -364,6 +369,7 @@ async function startGame() {
     sprites.draw(world, fit.scale, {
       seconds,
       warmths: game?.fellas,
+      bumped,
       worried: worried(),
       heroSize,
       friendSize,

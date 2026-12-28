@@ -15,6 +15,10 @@ const TURN = 2;
 export class Pose {
   fast = false;
   facingRight = false;
+  /** In world units per tick */
+  speed = 0;
+  /** Direction of travel in radians, kept from the last time it moved */
+  heading = Math.PI;
   private last?: Vec;
 
   update({ character, x, y }: Body, ticks: number) {
@@ -26,7 +30,9 @@ export class Pose {
     const vx = (x - lastX) / ticks;
     const vy = (y - lastY) / ticks;
     const { start, stop } = SPEEDS[character];
-    this.fast = Math.hypot(vx, vy) > (this.fast ? stop : start);
+    this.speed = Math.hypot(vx, vy);
+    if (this.speed > TURN) this.heading = Math.atan2(vy, vx);
+    this.fast = this.speed > (this.fast ? stop : start);
     if (Math.abs(vx) > TURN) this.facingRight = vx > 0;
   }
 }

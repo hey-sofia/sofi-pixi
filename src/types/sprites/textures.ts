@@ -14,6 +14,25 @@ export const Textures = {
   BACK: "back.svg",
 };
 
+/** More poses for each character, with two drawings for animated ones */
+export const FACES = {
+  lilFella: {
+    peek: ["fella-peek.svg"],
+    blink: ["fella-blink.svg"],
+    yawn: ["fella-yawn.svg"],
+    asleep: ["fella-sleep-1.svg", "fella-sleep-2.svg"],
+    startled: ["fella-startle.svg"],
+    supersonic: ["fella-supersonic-1.svg", "fella-supersonic-2.svg"],
+  },
+  logo: {
+    blink: ["dog-blink.svg"],
+    pant: ["dog-pant.svg"],
+    scratch: ["dog-scratch-1.svg", "dog-scratch-2.svg"],
+    asleep: ["dog-sleep-1.svg", "dog-sleep-2.svg"],
+    supersonic: ["dog-supersonic-1.svg", "dog-supersonic-2.svg"],
+  },
+};
+
 export const FLAMES = Array.from(
   { length: 8 },
   (_, i) => `campfire-${i + 1}.svg`,

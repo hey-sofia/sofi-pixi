@@ -1,5 +1,5 @@
 import { Assets, Texture } from "pixi.js";
-import { FLAMES, Textures } from "../types/sprites/textures";
+import { FACES, FLAMES, Textures } from "../types/sprites/textures";
 import type { CharacterTextures } from "../view/bodySprites";
 
 export const initAssets = async () => {
@@ -9,23 +9,47 @@ export const initAssets = async () => {
   });
 };
 
+const load = (name: string) => Assets.load<Texture>(name);
+
+async function loadFaces(faces: Record<string, string[]>) {
+  const loaded = Object.entries(faces).map(
+    async ([face, names]) =>
+      [face, await Promise.all(names.map(load))] as const,
+  );
+  return Object.fromEntries(await Promise.all(loaded));
+}
+
 export const loadTextures = async (): Promise<CharacterTextures> => {
-  const [logo, logoFast, lilFella, lilFellaFast, cold, rosy] =
-    await Promise.all([
-      Assets.load<Texture>(Textures.LOGO),
-      Assets.load<Texture>(Textures.LOGO_FAST),
-      Assets.load<Texture>(Textures.LIL_FELLA),
-      Assets.load<Texture>(Textures.LIL_FELLA_FAST),
-      Assets.load<Texture>(Textures.LIL_FELLA_COLD),
-      Assets.load<Texture>(Textures.LIL_FELLA_ROSY),
-    ]);
+  const [
+    logo,
+    logoFast,
+    lilFella,
+    lilFellaFast,
+    cold,
+    rosy,
+    dogFaces,
+    fellaFaces,
+  ] = await Promise.all([
+    Assets.load<Texture>(Textures.LOGO),
+    Assets.load<Texture>(Textures.LOGO_FAST),
+    Assets.load<Texture>(Textures.LIL_FELLA),
+    Assets.load<Texture>(Textures.LIL_FELLA_FAST),
+    Assets.load<Texture>(Textures.LIL_FELLA_COLD),
+    Assets.load<Texture>(Textures.LIL_FELLA_ROSY),
+    loadFaces(FACES.logo),
+    loadFaces(FACES.lilFella),
+  ]);
   return {
-    logo: { idle: logo, fast: logoFast },
-    lilFella: { idle: lilFella, fast: lilFellaFast, cold, rosy },
+    logo: { idle: logo, fast: logoFast, faces: dogFaces },
+    lilFella: {
+      idle: lilFella,
+      fast: lilFellaFast,
+      faces: fellaFaces,
+      cold,
+      rosy,
+    },
   };
 };
-
-const load = (name: string) => Assets.load<Texture>(name);
 
 /** Everything in the world other than the characters */
 export async function loadSceneTextures() {
