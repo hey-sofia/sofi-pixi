@@ -7,6 +7,7 @@ type Actions = {
   add: (look: { character: CharacterId; tint: number }) => void;
   remove: () => void;
   toggleHero: () => void;
+  play: () => void;
 };
 
 const hex = (tint: number) => `#${tint.toString(16).padStart(6, "0")}`;
@@ -27,8 +28,15 @@ const colourOptions = COLOURS.map(
     </label>`,
 );
 
+const PLAY_LABELS = {
+  ready: "Play Everybody Warm",
+  loading: "Loading...",
+  failed: "Couldn't load. Try again?",
+};
+
 const HTML = `
   <form id="menu-panel" class="menu-panel" hidden>
+    <button type="button" data-action="play">${PLAY_LABELS.ready}</button>
     <fieldset>
       <legend>Character</legend>
       ${characterOptions.join("")}
@@ -82,6 +90,7 @@ export class Menu {
     this.toggleButton.addEventListener("click", () => this.toggle());
     this.action("remove").addEventListener("click", actions.remove);
     this.action("hero").addEventListener("click", actions.toggleHero);
+    this.action("play").addEventListener("click", actions.play);
     this.panel.addEventListener("submit", (e) => {
       e.preventDefault();
       this.add();
@@ -109,6 +118,17 @@ export class Menu {
       character: chosen.get("character") as CharacterId,
       tint: Number(chosen.get("colour")),
     });
+  }
+
+  /** `failed` if the game couldn't be loaded */
+  showGame(state: "ready" | "loading" | "failed") {
+    const button = this.action("play");
+    button.ariaDisabled = `${state === "loading"}`;
+    button.textContent = PLAY_LABELS[state];
+  }
+
+  close() {
+    if (!this.panel.hidden) this.toggle();
   }
 
   toggle() {

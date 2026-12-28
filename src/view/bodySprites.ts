@@ -1,12 +1,21 @@
-import { Container, Graphics, Sprite, Texture } from "pixi.js";
+import { Color, Container, Graphics, Sprite, Texture } from "pixi.js";
+import type { Warmth } from "../game/campfire";
 import { TICKS_PER_SECOND } from "../sim/step";
-import type { Body, CharacterId, World } from "../sim/world";
+import type { Body, World } from "../sim/world";
+import { tweenColor } from "../types/ui/colors";
 import { Pose } from "./pose";
 
-export type CharacterTextures = Record<
-  CharacterId,
-  { idle: Texture; fast: Texture }
->;
+type Poses = { idle: Texture; fast: Texture };
+export type CharacterTextures = {
+  logo: Poses;
+  lilFella: Poses & { cold: Texture; rosy: Texture };
+};
+
+const COLD = new Color(0x86a9e6);
+const ROSY = new Color(0xf58f8f);
+/** Jumps when a fella turns rosy, so that it's clear who counts */
+const tintFor = ({ warmth, rosy }: Warmth) =>
+  tweenColor(COLD, ROSY, rosy ? 0.7 + warmth * 0.3 : warmth * 0.45);
 
 type Drawn = { sprite: Sprite; pose: Pose; stars?: Container };
 
@@ -41,8 +50,16 @@ export class BodySprites {
     return this.drawn.get(id)?.sprite;
   }
 
-  /** `seconds` is how long it's been since the last time */
-  draw({ bodies }: World, scale: number, seconds = 0) {
+  /**
+   * @param seconds How long it's been since the last time
+   * @param warmths How warm each fella is by id, if that matters
+   */
+  draw(
+    { bodies }: World,
+    scale: number,
+    seconds = 0,
+    warmths?: ReadonlyMap<string, Warmth>,
+  ) {
     this.time += seconds;
     const gone = new Set(this.drawn.keys());
     for (const body of bodies) {
@@ -50,6 +67,9 @@ export class BodySprites {
       const drawn = this.drawn.get(body.id) ?? this.add(body);
       drawn.pose.update(body, seconds * TICKS_PER_SECOND);
       this.place(drawn, body, scale);
+      if (body.character === "lilFella") {
+        this.dressFella(drawn, body, scale, warmths?.get(body.id));
+      }
     }
     for (const id of gone) {
       const { sprite, stars } = this.drawn.get(id)!;
@@ -70,11 +90,31 @@ export class BodySprites {
       // the dog is drawn facing left
       const width = Math.abs(sprite.scale.x);
       sprite.scale.x = pose.facingRight ? -width : width;
-      return;
+    }
+  }
+
+  private dressFella(
+    drawn: Drawn,
+    { radius, tint }: Body,
+    scale: number,
+    warm?: Warmth,
+  ) {
+    const { sprite, pose } = drawn;
+    sprite.tint = warm ? tintFor(warm) : tint;
+    const moving = !this.still.matches;
+    sprite.rotation = pose.fast && moving ? Math.sin(this.time * 16) * 0.3 : 0;
+
+    if (warm && !pose.fast) {
+      const { rosy, cold } = this.textures.lilFella;
+      sprite.texture = warm.rosy ? rosy : cold;
+      const size = radius * 2 * scale;
+      const squash = warm.rosy && moving ? Math.sin(this.time * 6) * 0.03 : 0;
+      sprite.setSize(size * (1 + squash), size * (1 - squash));
+      if (!warm.rosy && moving) {
+        sprite.x += Math.sin(this.time * 55) * 2 * scale;
+      }
     }
 
-    const moving = pose.fast && !this.still.matches;
-    sprite.rotation = moving ? Math.sin(this.time * 16) * 0.3 : 0;
     if (pose.fast && !drawn.stars) {
       drawn.stars = this.stage.addChild(drawStars());
     }

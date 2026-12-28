@@ -6,7 +6,7 @@ import {
 } from "./collision";
 import { shockwave, shuffle, spawn } from "./commands";
 import { MAX_ENEMY_SPEED, speedOf } from "./world";
-import type { Body, Command, GameEvent, World } from "./world";
+import type { Body, Command, GameEvent, Slush, World } from "./world";
 
 export const TICKS_PER_SECOND = 60;
 
@@ -18,6 +18,8 @@ const DAMPING = 0.99;
 const HERO_IMPULSE = 4.6;
 /** Strength of enemies hitting each other. 2 would lose no speed at all. */
 const ENEMY_IMPULSE = 1.9;
+/** Fraction of speed kept after bouncing off the core of the slush */
+const CORE_BOUNCE = 0.4;
 /** Limits how much speed the enemy keeps, and gains from the hero, in a hit */
 const ENEMY_SPEED_KEPT = 0.9;
 const HERO_SPEED_GAINED = 1.15;
@@ -99,6 +101,9 @@ function advance(world: World, dt: number, events: GameEvent[]) {
   const heroes = bodies.filter(({ role }) => role === "hero");
   const enemies = bodies.filter(({ role }) => role === "enemy");
 
+  if (world.slush) {
+    for (const enemy of enemies) wade(enemy, world.slush, dt);
+  }
   for (const body of bodies) move(body, dt);
 
   for (let i = 0; i < enemies.length; i++) {
@@ -125,6 +130,10 @@ function advance(world: World, dt: number, events: GameEvent[]) {
     }
   }
 
+  if (world.slush) {
+    for (const enemy of enemies) bounceOffCore(enemy, world.slush);
+  }
+
   for (const hero of heroes) {
     // a following hero can go past the edges to reach its target
     if (hero.motion.kind === "following") continue;
@@ -132,6 +141,40 @@ function advance(world: World, dt: number, events: GameEvent[]) {
       events.push({ type: "wall", id: hero.id });
     }
   }
+}
+
+function wade(body: Body, { x, y, radius, drag, pull }: Slush, dt: number) {
+  const dx = x - body.x;
+  const dy = y - body.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance > radius) return;
+
+  body.motion = { kind: "free" };
+  const kept = Math.pow(drag, dt);
+  // eases off in the middle, so that bodies come to rest there
+  const gain = (pull * dt * Math.min(distance / 50, 1)) / (distance || 1);
+  body.vx = body.vx * kept + dx * gain;
+  body.vy = body.vy * kept + dy * gain;
+}
+
+function bounceOffCore(body: Body, { x, y, core }: Slush) {
+  if (!core) return;
+  const dx = body.x - x;
+  const dy = body.y - y;
+  const distance = Math.hypot(dx, dy);
+  const nearest = core + body.radius;
+  if (distance >= nearest) return;
+
+  // straight up if it's exactly in the middle
+  const nx = distance === 0 ? 0 : dx / distance;
+  const ny = distance === 0 ? -1 : dy / distance;
+  body.x = x + nx * nearest;
+  body.y = y + ny * nearest;
+  body.motion = { kind: "free" };
+  const inwards = body.vx * nx + body.vy * ny;
+  if (inwards >= 0) return;
+  body.vx -= nx * inwards * (1 + CORE_BOUNCE);
+  body.vy -= ny * inwards * (1 + CORE_BOUNCE);
 }
 
 function move(body: Body, dt: number) {

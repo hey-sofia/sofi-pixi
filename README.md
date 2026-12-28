@@ -17,6 +17,9 @@ Go to [pixi.sofia.bio](https://pixi.sofia.bio) to see it in action!
 | Out-of-bounds logic    | ✅  |
 | Adjustments for mobile | 🔨  |
 | Menus + basic UI       | ✅  |
+| Everybody Warm (game)  | ✅  |
+
+To play Everybody Warm, open the menu and knock the cold lil fellas over to the campfire.
 
 Key:
 ✅ Complete (or mostly complete with room for tweaks later)
