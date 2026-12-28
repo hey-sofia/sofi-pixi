@@ -219,4 +219,22 @@ describe("solid places", () => {
       expect(covers).toBe(false);
     }
   });
+
+  it.each([
+    ["phone", PHONE],
+    ["desktop", SIZE],
+  ])("lets go of anyone who starts behind the campfire: %s", (_, size) => {
+    for (const x of [50, 70, 95, 120, 160]) {
+      for (const y of [50, 70, 97, 120, 160]) {
+        const world = newGame({ ...size, sprites: 2, random: () => 0.4 });
+        const fella = world.bodies[1];
+        Object.assign(fella, { x: size.width - x, y });
+        world.solids = solidPlaces(newPlaces(), size);
+        step(world, [], 60);
+        const fire = campfireArea(size, 0);
+        const gap = Math.hypot(fella.x - fire.x, fella.y - fire.y);
+        expect(gap).toBeGreaterThan(fire.radius + fella.radius - 1);
+      }
+    }
+  });
 });

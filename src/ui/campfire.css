@@ -29,7 +29,8 @@ header {
     sans-serif;
 }
 .campfire[hidden],
-.campfire-panel[hidden] {
+.campfire-panel[hidden],
+.campfire-best[hidden] {
   display: none;
 }
 .campfire button {
@@ -89,6 +90,15 @@ header {
   font-style: normal;
   line-height: 1.4;
 }
+.campfire-panel .campfire-best {
+  margin-top: -8px;
+  font-weight: 600;
+}
+.campfire-panel .campfire-best.is-new {
+  padding: 6px 12px;
+  border-radius: 12px;
+  background-color: #ffe3b0;
+}
 /* beside the fire on a phone held sideways, rather than over it */
 @media (height < 480px) and (width >= 600px) {
   .campfire-panel {
@@ -97,5 +107,9 @@ header {
     translate: none;
     width: 230px;
     padding: 14px;
+  }
+  .campfire-panel p {
+    margin: 6px 0 12px;
+    font-size: 0.875rem;
   }
 }

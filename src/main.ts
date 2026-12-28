@@ -1,4 +1,6 @@
 import { Application, Container, isMobile } from "pixi.js";
+import { noBests, recordWin } from "./game/bests";
+import type { Win } from "./game/bests";
 import { LEVELS, newCampfire, next, updateCampfire } from "./game/campfire";
 import type { CampfireGame } from "./game/campfire";
 import type { Look } from "./game/looks";
@@ -16,6 +18,7 @@ import {
 } from "./game/places";
 import type { Action } from "./game/places";
 import { roomySpot } from "./game/roomySpot";
+import { readBests, readFriends } from "./game/saves";
 import { addHeroControls } from "./input/heroControls";
 import { addKeyboard } from "./input/keyboard";
 import { LocalSession } from "./session/localSession";
@@ -26,6 +29,7 @@ import { CampfireHud } from "./ui/campfireHud";
 import { Hints } from "./ui/hints";
 import { Menu } from "./ui/menu";
 import { initAssets, loadSceneTextures, loadTextures } from "./utils/assets";
+import { forget, load, save } from "./utils/storage";
 import { BodySprites } from "./view/bodySprites";
 import { CampfireView, FIRE_RADIUS } from "./view/campfireView";
 import { fitWorld } from "./view/fitWorld";
@@ -76,10 +80,12 @@ async function startGame() {
   let fit = fitWorld(app.screen);
   // e.g. ?sprites=50, to try out a full screen
   const asked = new URLSearchParams(location.search).get("sprites");
+  const saved = asked === null ? readFriends(load("friends")) : null;
   const world = newGame({
     width: fit.width,
     height: fit.height,
-    sprites: Number(asked ?? DEFAULT_SPRITES),
+    sprites: saved ? saved.length + 1 : Number(asked ?? DEFAULT_SPRITES),
+    looks: saved ?? undefined,
     random: Math.random,
   });
   const session = new LocalSession(world);
@@ -99,6 +105,8 @@ async function startGame() {
 
   /** The game being played, if it isn't the sandbox */
   let game: CampfireGame | null = null;
+  let bests = readBests(load("bests")) ?? noBests();
+  let win: Win | null = null;
   /** How far the ice has spread over the sandbox, from 0 to 1 */
   let freeze = 0;
   let freezing = false;
@@ -139,6 +147,19 @@ async function startGame() {
   });
 
   const friends = () => world.bodies.filter(({ role }) => role === "enemy");
+  /** Changes whenever someone joins or leaves the sandbox */
+  const crowd = () => `${world.nextEnemy} ${world.bodies.length}`;
+  let savedCrowd = crowd();
+  function saveFriends() {
+    // a full screen that's only being tried out shouldn't replace anyone
+    if (asked !== null || crowd() === savedCrowd) return;
+    savedCrowd = crowd();
+    const looks = friends().map(({ character, tint }) => ({ character, tint }));
+    // with nobody left, the next visit starts afresh
+    if (looks.length > 0) save("friends", looks);
+    else forget("friends");
+  }
+
   const sendHome = (leaving: Body[]) => {
     for (const { id } of leaving) session.send({ type: "remove", id });
   };
@@ -224,6 +245,7 @@ async function startGame() {
     delete world.solids;
     sandboxFriends = friends();
     game = newCampfire(world, Math.random);
+    win = null;
     heroControls.attach();
     showMode();
   }
@@ -318,9 +340,17 @@ async function startGame() {
     friendSize += ((gone ? 0 : 1) - friendSize) * Math.min(seconds * 9, 1);
     drawCampfire(seconds);
     if (game) {
+      const wasPlaying = game.phase === "playing";
       updateCampfire(world, game, seconds);
-      hud.show(game);
+      if (wasPlaying && game.phase !== "playing") {
+        // another tab may have saved a faster time since
+        bests = readBests(load("bests")) ?? bests;
+        ({ bests, win } = recordWin(bests, game));
+        save("bests", bests);
+      }
+      hud.show(game, bests, win);
     } else {
+      saveFriends();
       placesView.draw({
         places,
         world,
