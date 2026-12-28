@@ -37,6 +37,9 @@ const KEYBOARD_SPEED = 900;
 /** How long the ice takes to cover the sandbox before a game, or to melt */
 const FREEZE_SECONDS = 0.8;
 
+/** How far above a finger the dog is at the picnic, in pixels on screen */
+const FINGER_ROOM = 64;
+
 const randomAngle = () => Math.random() * Math.PI * 2;
 
 async function startGame() {
@@ -105,6 +108,12 @@ async function startGame() {
     if (!game && freeze === 0) action();
   };
 
+  const sandboxSize = () => ({
+    width: world.width,
+    height: world.height,
+    lift: heroControls.isTouch() ? FINGER_ROOM / fit.scale : 0,
+  });
+
   const heroControls = addHeroControls({
     stage: app.stage,
     screen: app.screen,
@@ -112,10 +121,15 @@ async function startGame() {
     heroId: hero.id,
     heroPosition: () => ({ x: hero.x * fit.scale, y: hero.y * fit.scale }),
     // the pointer can be left off screen when the window shrinks
-    toWorld: ({ x, y }) => ({
-      x: Math.min(x / fit.scale, fit.width),
-      y: Math.min(y / fit.scale, fit.height),
-    }),
+    toWorld: ({ x, y }) => {
+      const above = heroControls.isDragging() ? places.picnic.openness : 0;
+      return {
+        x: Math.min(x / fit.scale, fit.width),
+        y: Math.min((y - FINGER_ROOM * above) / fit.scale, fit.height),
+      };
+    },
+    onPicnic: ({ x, y }) =>
+      onPicnic(places, sandboxSize(), { x: x / fit.scale, y: y / fit.scale }),
     send: (command) => session.send(command),
     onAttachmentChange: (attachment) => {
       hints?.show(attachment);
@@ -142,8 +156,10 @@ async function startGame() {
     });
   /** Hops up out of the picnic, above the character that was picked */
   const addFromPicnic = (character: CharacterId) => {
-    const { y, height } = picnicArea(world, 1);
-    const { x } = choicesOn("add", world).find(({ id }) => id === character)!;
+    const { y, height } = picnicArea(sandboxSize(), 1);
+    const { x } = choicesOn("add", sandboxSize()).find(
+      ({ id }) => id === character,
+    )!;
     session.send({
       type: "spawn",
       ...lookOf(places, character),
@@ -239,7 +255,7 @@ async function startGame() {
   let friendSize = 1;
 
   function updateSandbox(seconds: number) {
-    world.solids = solidPlaces(places, world);
+    world.solids = solidPlaces(places, sandboxSize());
     menu.showCount(world.bodies.length);
     if (freeze > 0) {
       const change = still.matches ? 1 : seconds / FREEZE_SECONDS;
@@ -253,8 +269,10 @@ async function startGame() {
       hero: heroControls.isFree() ? null : hero,
       steering: heroControls.isSteering(),
     };
-    const action = updatePlaces(places, world, visitor, seconds);
+    const action = updatePlaces(places, sandboxSize(), visitor, seconds);
     if (action) actions[action]();
+    // the picnic may have opened a bit more over a finger that's not moving
+    if (heroControls.isSteering()) heroControls.refollow();
   }
 
   /** The campfire goes between its corner and the middle of the pond */
@@ -294,7 +312,7 @@ async function startGame() {
 
     // out of the way of what's underneath
     const small =
-      !game && !heroControls.isFree() && onPicnic(places, world, hero);
+      !game && !heroControls.isFree() && onPicnic(places, sandboxSize(), hero);
     heroSize += ((small ? 0.6 : 1) - heroSize) * Math.min(seconds * 14, 1);
     const gone = !game && freeze > 0;
     friendSize += ((gone ? 0 : 1) - friendSize) * Math.min(seconds * 9, 1);
@@ -306,6 +324,7 @@ async function startGame() {
       placesView.draw({
         places,
         world,
+        size: sandboxSize(),
         hero,
         scale: fit.scale,
         active: freeze === 0,

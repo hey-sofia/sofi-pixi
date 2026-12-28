@@ -30,7 +30,13 @@ export type Choice = Vec & { radius: number } & (
     { id: HeldId; tint?: undefined } | { id: "colour"; tint: number }
   );
 type Page = "main" | "add" | "sendHome";
-type Size = { width: number; height: number };
+/** How much world there is */
+export type Size = {
+  width: number;
+  height: number;
+  /** Room to leave below the open picnic, for a finger to go underneath it */
+  lift?: number;
+};
 
 type Place = {
   open: boolean;
@@ -124,7 +130,7 @@ export function picnicArea(size: Size, openness: number) {
   const height = 186;
   return {
     x: size.width / 2,
-    y: size.height - MARGIN - height / 2,
+    y: size.height - MARGIN - (size.lift ?? 0) * t - height / 2,
     width,
     height,
     /** How much of the ends is still rolled up, from 1 to 0 */

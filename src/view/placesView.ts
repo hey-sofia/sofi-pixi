@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { CHARACTERS } from "../game/looks";
 import { choicesOn, HOLDS, lookOf, picnicArea } from "../game/places";
-import type { Choice, HeldId, Places } from "../game/places";
+import type { Choice, HeldId, Places, Size } from "../game/places";
 import type { Body, World } from "../sim/world";
 import { MAX_SPRITES } from "../sim/world";
 import type { SceneTextures } from "../utils/assets";
@@ -37,6 +37,7 @@ type Drawn = {
 type Scene = {
   places: Places;
   world: World;
+  size: Size;
   hero: Body;
   /** Pixels in a world unit */
   scale: number;
@@ -86,10 +87,10 @@ export class PlacesView extends Container {
   }
 
   private drawPicnic(scene: Scene) {
-    const { places, world } = scene;
+    const { places, size: area } = scene;
     const { open, page } = places.picnic;
     const rolling = this.still.matches ? Number(open) : places.picnic.openness;
-    const { x, y, width, height, rolledUp } = picnicArea(world, rolling);
+    const { x, y, width, height, rolledUp } = picnicArea(area, rolling);
     const size = `${Math.round(width)} ${Math.round(height)}`;
     if (size !== this.blanketSize) {
       drawBlanket(this.blanket, width, height, rolledUp);
@@ -110,7 +111,7 @@ export class PlacesView extends Container {
       const inTheWay = this.basket.visible && Math.abs(choice.x - x) < 80;
       return inTheWay ? 0 : Math.min(Math.max(past / 20, 0), 1);
     };
-    const choices = rolling === 0 ? [] : choicesOn(page, world);
+    const choices = rolling === 0 ? [] : choicesOn(page, area);
     for (const [id, { base, fill, mask, label }] of this.drawn) {
       const visible = choices.some((choice) => choice.id === id);
       base.visible = fill.visible = mask.visible = label.visible = visible;
@@ -188,7 +189,7 @@ export class PlacesView extends Container {
   }
 
   /** Says what's about to happen, above the dog so that they don't hide it */
-  private drawCallout({ places, world, hero, active, heroFree }: Scene) {
+  private drawCallout({ places, world, size, hero, active, heroFree }: Scene) {
     const { hovered, held, picnic, visited } = places;
     this.ring.clear();
     this.callout.visible = false;
@@ -201,7 +202,7 @@ export class PlacesView extends Container {
     }
     if (!hovered) {
       if (visited || picnic.open) return;
-      const { x, y, height } = picnicArea(world, 0);
+      const { x, y, height } = picnicArea(size, 0);
       this.callout.show("Bring the dog over");
       this.callout.place(x, y - height / 2 - 30, world.width);
       return;

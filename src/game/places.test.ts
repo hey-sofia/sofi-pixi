@@ -132,6 +132,12 @@ describe("picnic", () => {
     expect(stay(places, everyone, 0.2)).toEqual(["everyone"]);
   });
 
+  it("slides up as it opens, to leave room for a finger", () => {
+    const touch = { ...PHONE, lift: 100 };
+    expect(picnicArea(touch, 0)).toEqual(picnicArea(PHONE, 0));
+    expect(picnicArea(touch, 1).y).toBe(picnicArea(PHONE, 1).y - 100);
+  });
+
   it("closes when the hero is let go, and remembers the colour", () => {
     const places = visitPicnic();
     places.tint = COLOURS[2].tint;

@@ -20,6 +20,8 @@ type Options = {
   toWorld: (onScreen: Vec) => Vec;
   send: (command: Command) => void;
   onAttachmentChange: (attachment: Attachment) => void;
+  /** Whether a point on screen is somewhere on the open picnic */
+  onPicnic: (onScreen: Vec) => boolean;
   /** Whether right-clicking frees the hero at the moment */
   canFree: () => boolean;
 };
@@ -30,6 +32,11 @@ export function addHeroControls(options: Options) {
   let attachment: Attachment = "attached";
   /** Whether the player is still there, rather than having left the hero */
   let steering = false;
+  /**
+   * How a finger was last put down. One that presses something on the picnic
+   * means exactly that, but one that's dragging the hero gets in the way.
+   */
+  let touch: "none" | "pressing" | "dragging" = "none";
   /** Where the hero is heading, on screen */
   let pointer = heroPosition();
 
@@ -51,8 +58,10 @@ export function addHeroControls(options: Options) {
     follow();
   });
   // a finger can go straight to somewhere, without having to drag there
-  stage.on("pointerdown", ({ global }) => {
+  stage.on("pointerdown", ({ global, pointerType }) => {
     pointer = { x: global.x, y: global.y };
+    if (pointerType === "mouse") touch = "none";
+    else touch = options.onPicnic(pointer) ? "pressing" : "dragging";
     steering = true;
     follow();
   });
@@ -84,6 +93,8 @@ export function addHeroControls(options: Options) {
   return {
     /** Whether the hero is being moved, and hasn't just been left somewhere */
     isSteering: () => steering && attachment !== "free",
+    isTouch: () => touch !== "none",
+    isDragging: () => touch === "dragging",
     isFree: () => attachment === "free",
     /** Call when the screen's scale changes */
     refollow: follow,
