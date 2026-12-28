@@ -17,12 +17,12 @@ Go to [pixi.sofia.bio](https://pixi.sofia.bio) to see it in action!
 | Out-of-bounds logic    | ✅  |
 | Adjustments for mobile | 🔨  |
 | Menus + basic UI       | ✅  |
-| Everybody Warm (game)  | ✅  |
+| Friendly Fire (game)   | ✅  |
 
 The menu is part of the world: bring the dog over to something, and hold them there to pick it. Things that are harder to undo take longer.
 
 - The picnic has everything for the sandbox, like adding friends or sending them home.
-- The campfire starts Everybody Warm, where you knock the cold lil fellas over to the fire.
+- The campfire starts Friendly Fire, where you knock the cold lil fellas over to the fire.
 
 There's an ordinary menu for screen readers and keyboards too. Press Tab or M to get to it.
 

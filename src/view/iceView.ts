@@ -10,7 +10,7 @@ const POND_SIZE = 1440;
 type Size = { width: number; height: number };
 
 /**
- * The frozen pond that Everybody Warm is played on. The sandbox has a round
+ * The frozen pond that Friendly Fire is played on. The sandbox has a round
  * window onto the same pond, which grows until it covers the whole screen.
  */
 export class IceView extends Container {

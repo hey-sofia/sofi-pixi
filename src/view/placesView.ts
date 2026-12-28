@@ -287,7 +287,7 @@ export class PlacesView extends Container {
         };
       case "play":
         return {
-          name: "Play Everybody Warm",
+          name: "Play Friendly Fire",
           texture: art.flames[0],
           tint: GOLD,
         };

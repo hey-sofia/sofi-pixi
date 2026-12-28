@@ -34,7 +34,7 @@ const colourOptions = COLOURS.map(
 
 const HTML = `
   <form class="menu-panel" aria-label="Menu" tabindex="-1">
-    <button type="button" data-action="play">Play Everybody Warm</button>
+    <button type="button" data-action="play">Play Friendly Fire</button>
     <fieldset>
       <legend>Character</legend>
       ${characterOptions.join("")}
