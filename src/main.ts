@@ -1,15 +1,20 @@
 import { Application, isMobile, Rectangle } from "pixi.js";
+import { newCampfire, next, updateCampfire } from "./game/campfire";
+import type { CampfireGame } from "./game/campfire";
 import { DEFAULT_SPRITES, newGame } from "./game/newGame";
 import { roomySpot } from "./game/roomySpot";
 import { addHeroControls } from "./input/heroControls";
 import { addKeyboard } from "./input/keyboard";
 import { LocalSession } from "./session/localSession";
+import type { Body } from "./sim/world";
 import { UIButton } from "./types/ui/components/buttons";
 import { UIColors } from "./types/ui/colors";
+import { CampfireHud } from "./ui/campfireHud";
 import { Hints } from "./ui/hints";
 import { Menu } from "./ui/menu";
 import { initAssets, loadTextures } from "./utils/assets";
 import { BodySprites } from "./view/bodySprites";
+import { CampfireView, loadCampfire } from "./view/campfireView";
 import { fitWorld } from "./view/fitWorld";
 
 const SHOCKWAVE_BUTTON = new Rectangle(20, 20, 140, 50);
@@ -44,6 +49,7 @@ function addButton(
   );
   button.position.set(x, y);
   app.stage.addChild(button);
+  return button;
 }
 
 async function startGame() {
@@ -86,8 +92,10 @@ async function startGame() {
 
   const shockwave = () => session.send({ type: "shockwave", id: hero.id });
   const shuffle = () => session.send({ type: "shuffle", angle: randomAngle() });
-  addButton(app, SHOCKWAVE_BUTTON, "Shockwave", shockwave);
-  addButton(app, SHUFFLE_BUTTON, "Shuffle", shuffle);
+  const buttons = [
+    addButton(app, SHOCKWAVE_BUTTON, "Shockwave", shockwave),
+    addButton(app, SHUFFLE_BUTTON, "Shuffle", shuffle),
+  ];
 
   const sprites = new BodySprites(app.stage, textures);
   sprites.draw(world, fit.scale);
@@ -96,6 +104,12 @@ async function startGame() {
   if (hints) {
     app.stage.addChildAt(hints, app.stage.getChildIndex(heroSprite) + 1);
   }
+
+  /** The game being played, if it isn't the sandbox */
+  let game: CampfireGame | null = null;
+  const inSandbox = (action: () => void) => () => {
+    if (!game) action();
+  };
 
   const heroControls = addHeroControls({
     stage: app.stage,
@@ -113,6 +127,7 @@ async function startGame() {
       hints?.show(attachment);
       menu.showAttachment(attachment);
     },
+    canFree: () => !game,
   });
 
   const removeNewest = () => {
@@ -129,21 +144,75 @@ async function startGame() {
       }),
     remove: removeNewest,
     toggleHero: heroControls.toggle,
+    play: () => void play(),
   });
+
+  let campfire: CampfireView | null = null;
+  /** The sandbox's enemies, kept for when the game is over */
+  let sandboxEnemies: Body[] = [];
+  const hud = new CampfireHud(document.getElementById("app")!, {
+    next: () => {
+      if (game) next(world, game, Math.random);
+    },
+    leave: () => {
+      game = null;
+      delete world.slush;
+      world.bodies = [hero, ...sandboxEnemies];
+      hud.hide();
+      showMode();
+    },
+  });
+
+  function showMode() {
+    document.getElementById("app")!.classList.toggle("playing", game !== null);
+    for (const button of buttons) button.visible = !game;
+    if (hints) hints.visible = !game;
+    if (campfire) campfire.visible = game !== null;
+  }
+
+  let loading = false;
+  async function play() {
+    if (loading || game) return;
+    loading = true;
+    menu.showGame("loading");
+    try {
+      campfire ??= app.stage.addChildAt(
+        new CampfireView(await loadCampfire()),
+        0,
+      );
+    } catch (error) {
+      console.error("Failed to load the campfire", error);
+      menu.showGame("failed");
+      return;
+    } finally {
+      loading = false;
+    }
+    menu.showGame("ready");
+    menu.close();
+    sandboxEnemies = world.bodies.filter(({ role }) => role === "enemy");
+    game = newCampfire(world, Math.random);
+    heroControls.attach();
+    showMode();
+  }
+
   const heldDirection = addKeyboard({
-    " ": shockwave,
-    x: shuffle,
-    "+": () => menu.add(),
+    " ": inSandbox(shockwave),
+    x: inSandbox(shuffle),
+    "+": inSandbox(() => menu.add()),
     // the same key as + on most keyboards, without needing shift
-    "=": () => menu.add(),
-    "-": removeNewest,
-    f: heroControls.toggle,
-    m: () => menu.toggle(),
+    "=": inSandbox(() => menu.add()),
+    "-": inSandbox(removeNewest),
+    f: inSandbox(heroControls.toggle),
+    m: inSandbox(() => menu.toggle()),
   });
 
   app.renderer.on("resize", () => {
     fit = fitWorld(app.screen);
     session.send({ type: "resize", width: fit.width, height: fit.height });
+    if (world.slush) {
+      world.slush.x = fit.width / 2;
+      world.slush.y = fit.height / 2;
+    }
     heroControls.refollow();
   });
   app.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -156,9 +225,16 @@ async function startGame() {
     }
 
     const seconds = deltaMS / 1000;
-    const { world: current } = session.advance(seconds);
-    sprites.draw(current, fit.scale, seconds);
-    menu.showCount(current.bodies.length);
+    // everyone waits until the player is ready
+    if (game?.phase !== "ready") session.advance(seconds);
+    if (game) {
+      updateCampfire(world, game, seconds);
+      hud.show(game);
+      campfire!.draw(world.slush!, fit.scale, seconds);
+    } else {
+      menu.showCount(world.bodies.length);
+    }
+    sprites.draw(world, fit.scale, seconds, game?.fellas);
   });
 
   // everything's loaded, show stage

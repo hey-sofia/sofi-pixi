@@ -1,0 +1,97 @@
+/* The page around the game, while it's being played */
+.playing header,
+.playing .menu {
+  display: none;
+}
+.playing #pixi-container {
+  background: #c9dcf5 url("./pond-desktop.svg") center / 100% 100% no-repeat;
+}
+@media (orientation: portrait) {
+  .playing #pixi-container {
+    background-image: url("./pond-phone.svg");
+  }
+}
+
+.campfire {
+  position: absolute;
+  inset: 0;
+  /* let drags through to the game */
+  pointer-events: none;
+  color: #202a52;
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+}
+.campfire[hidden],
+.campfire-panel[hidden] {
+  display: none;
+}
+.campfire button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 16px;
+  background-color: #546ac1;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .campfire button:hover {
+    background-color: #4559a8;
+  }
+}
+.campfire :focus-visible {
+  outline: 3px solid #202a52;
+  outline-offset: 2px;
+}
+.campfire > button,
+.campfire output {
+  position: absolute;
+  top: 20px;
+}
+.campfire > button {
+  left: 20px;
+}
+.campfire output {
+  right: 20px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background-color: #f7faff;
+  font-variant-numeric: tabular-nums;
+}
+.campfire-panel {
+  position: absolute;
+  top: 84px;
+  left: 50%;
+  translate: -50% 0;
+  box-sizing: border-box;
+  width: min(340px, calc(100% - 40px));
+  padding: 20px;
+  border-radius: 20px;
+  background-color: #f7faff;
+  text-align: center;
+}
+.campfire-panel h2 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+.campfire-panel p {
+  margin: 8px 0 16px;
+  background: none;
+  font-style: normal;
+  line-height: 1.4;
+}
+/* beside the fire on a phone held sideways, rather than over it */
+@media (height < 480px) and (width >= 600px) {
+  .campfire-panel {
+    top: 76px;
+    left: 20px;
+    translate: none;
+    width: 230px;
+    padding: 14px;
+  }
+}

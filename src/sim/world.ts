@@ -28,11 +28,23 @@ export type Body = {
   motion: Motion;
 };
 
+/** A round patch of slush that slows enemies down and gathers them in */
+export type Slush = Vec & {
+  radius: number;
+  /** Fraction of velocity kept per tick */
+  drag: number;
+  /** Speed gained towards the middle per tick */
+  pull: number;
+  /** Radius of something solid in the middle, which enemies bounce off */
+  core?: number;
+};
+
 /** Everything needed to run, save or send a game. Must stay plain data. */
 export type World = {
   width: number;
   height: number;
   bodies: Body[];
+  slush?: Slush;
   /** Number of the next enemy, so that ids are never reused */
   nextEnemy: number;
 };

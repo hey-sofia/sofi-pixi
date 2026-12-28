@@ -20,6 +20,8 @@ type Options = {
   toWorld: (onScreen: Vec) => Vec;
   send: (command: Command) => void;
   onAttachmentChange: (attachment: Attachment) => void;
+  /** Whether right-clicking frees the hero at the moment */
+  canFree: () => boolean;
 };
 
 /** Makes a hero follow the mouse, finger, pen or keyboard, until it's freed */
@@ -48,12 +50,15 @@ export function addHeroControls(options: Options) {
 
   // phones can't right-click, so they free the hero from the menu instead
   if (!isMobile.phone) {
-    heroSprite.on("rightdown", () => attach(AFTER_RIGHT_CLICK[attachment]));
+    heroSprite.on("rightdown", () => {
+      if (options.canFree()) attach(AFTER_RIGHT_CLICK[attachment]);
+    });
   }
 
   return {
     /** Call when the screen's scale changes */
     refollow: follow,
+    attach: () => attach("attached"),
     toggle: () => attach(attachment === "free" ? "attached" : "free"),
     /** Moves the hero by a distance on screen, taking hold of it if needed */
     nudge(dx: number, dy: number) {

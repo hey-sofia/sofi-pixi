@@ -10,14 +10,17 @@ export const initAssets = async () => {
 };
 
 export const loadTextures = async (): Promise<CharacterTextures> => {
-  const [logo, logoFast, lilFella, lilFellaFast] = await Promise.all([
-    Assets.load<Texture>(Textures.LOGO),
-    Assets.load<Texture>(Textures.LOGO_FAST),
-    Assets.load<Texture>(Textures.LIL_FELLA),
-    Assets.load<Texture>(Textures.LIL_FELLA_FAST),
-  ]);
+  const [logo, logoFast, lilFella, lilFellaFast, cold, rosy] =
+    await Promise.all([
+      Assets.load<Texture>(Textures.LOGO),
+      Assets.load<Texture>(Textures.LOGO_FAST),
+      Assets.load<Texture>(Textures.LIL_FELLA),
+      Assets.load<Texture>(Textures.LIL_FELLA_FAST),
+      Assets.load<Texture>(Textures.LIL_FELLA_COLD),
+      Assets.load<Texture>(Textures.LIL_FELLA_ROSY),
+    ]);
   return {
     logo: { idle: logo, fast: logoFast },
-    lilFella: { idle: lilFella, fast: lilFellaFast },
+    lilFella: { idle: lilFella, fast: lilFellaFast, cold, rosy },
   };
 };
