@@ -33,7 +33,7 @@ Key:
   - ~~Some customisation options would be cool too!~~
 - Use sprite sheets instead of individual textures for sprites for improved efficiency
 - Animated sprites
-  - Facial expression/pose changes
+  - ~~Facial expression/pose changes~~
   - Reactions to certain events e.g. colliding into things, idle, moving at supersonic speeds.
 - Alternative modes of interaction
   - ~~Buttons to trigger different effects~~
