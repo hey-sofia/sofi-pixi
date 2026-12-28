@@ -1,9 +1,10 @@
 import { Application, Container, isMobile } from "pixi.js";
-import { newCampfire, next, updateCampfire } from "./game/campfire";
+import { LEVELS, newCampfire, next, updateCampfire } from "./game/campfire";
 import type { CampfireGame } from "./game/campfire";
 import type { Look } from "./game/looks";
 import { DEFAULT_SPRITES, newGame } from "./game/newGame";
 import {
+  campfireArea,
   choicesOn,
   closePlaces,
   lookOf,
@@ -26,14 +27,15 @@ import { Hints } from "./ui/hints";
 import { Menu } from "./ui/menu";
 import { initAssets, loadSceneTextures, loadTextures } from "./utils/assets";
 import { BodySprites } from "./view/bodySprites";
-import { CampfireView } from "./view/campfireView";
+import { CampfireView, FIRE_RADIUS } from "./view/campfireView";
 import { fitWorld } from "./view/fitWorld";
+import { IceView } from "./view/iceView";
 import { PlacesView } from "./view/placesView";
 
 /** How fast the keyboard moves the hero, in world units per second */
 const KEYBOARD_SPEED = 900;
-/** How long the ice takes to cover the sandbox before a game */
-const FREEZE_SECONDS = 0.5;
+/** How long the ice takes to cover the sandbox before a game, or to melt */
+const FREEZE_SECONDS = 0.8;
 
 const randomAngle = () => Math.random() * Math.PI * 2;
 
@@ -84,16 +86,21 @@ async function startGame() {
   const campfireView = new CampfireView(scenery);
   const placesView = new PlacesView(scenery, textures, fontFamily);
   const characters = new Container();
-  app.stage.addChild(campfireView, placesView);
+  const iceView = new IceView();
   if (hints) app.stage.addChild(hints);
+  // the ice goes over the picnic as it spreads
+  app.stage.addChild(placesView, iceView, campfireView);
   app.stage.addChild(characters, placesView.labels);
   const sprites = new BodySprites(characters, textures);
   sprites.draw(world, fit.scale);
 
   /** The game being played, if it isn't the sandbox */
   let game: CampfireGame | null = null;
-  /** How far the ice has spread over the sandbox, on the way into a game */
+  /** How far the ice has spread over the sandbox, from 0 to 1 */
   let freeze = 0;
+  let freezing = false;
+  /** Size of the slush in the game that's starting, or that was just left */
+  let slushRadius = LEVELS[0].radius;
   const inSandbox = (action: () => void) => () => {
     if (!game && freeze === 0) action();
   };
@@ -155,6 +162,8 @@ async function startGame() {
     everyone: sendEveryone,
     play: () => {
       freeze = Number.MIN_VALUE;
+      freezing = true;
+      slushRadius = LEVELS[0].radius;
       page.classList.add("freezing");
     },
   };
@@ -177,6 +186,7 @@ async function startGame() {
     },
     leave: () => {
       game = null;
+      slushRadius = world.slush!.radius;
       delete world.slush;
       world.bodies = [hero, ...sandboxFriends];
       hud.hide();
@@ -186,14 +196,14 @@ async function startGame() {
 
   function showMode() {
     page.classList.toggle("playing", game !== null);
-    page.classList.remove("freezing");
-    if (hints) hints.visible = !game;
-    campfireView.visible = game !== null;
     placesView.visible = placesView.labels.visible = !game;
+    // everyone's in a new place, so they pop up there
+    friendSize = 0;
   }
 
   function play() {
-    freeze = 0;
+    freeze = 1;
+    freezing = false;
     closePlaces(places);
     delete world.solids;
     sandboxFriends = friends();
@@ -226,11 +236,17 @@ async function startGame() {
 
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   let heroSize = 1;
+  let friendSize = 1;
 
   function updateSandbox(seconds: number) {
+    world.solids = solidPlaces(places, world);
+    menu.showCount(world.bodies.length);
     if (freeze > 0) {
-      freeze = still.matches ? 1 : freeze + seconds / FREEZE_SECONDS;
+      const change = still.matches ? 1 : seconds / FREEZE_SECONDS;
+      freeze = Math.max(freeze + (freezing ? change : -change), 0);
       if (freeze >= 1) play();
+      // the title comes back once the ice has melted away from it
+      else if (!freezing && freeze < 0.3) page.classList.remove("freezing");
       return;
     }
     const visitor = {
@@ -238,9 +254,23 @@ async function startGame() {
       steering: heroControls.isSteering(),
     };
     const action = updatePlaces(places, world, visitor, seconds);
-    world.solids = solidPlaces(places, world);
     if (action) actions[action]();
-    menu.showCount(world.bodies.length);
+  }
+
+  /** The campfire goes between its corner and the middle of the pond */
+  function drawCampfire(seconds: number) {
+    const corner = campfireArea(world, places.campfire.openness);
+    const t = game ? 1 : freeze * freeze * (3 - 2 * freeze);
+    const between = (from: number, to: number) => from + (to - from) * t;
+    const x = between(corner.x, world.width / 2);
+    const y = between(corner.y, world.height / 2);
+    // more than enough to cover the screen from anywhere
+    const everything = Math.hypot(world.width, world.height);
+    const radius = between(corner.radius, everything);
+    iceView.draw(world, { x, y, radius }, fit.scale);
+    const slush = between(corner.slush, world.slush?.radius ?? slushRadius);
+    const fire = between(corner.fire, FIRE_RADIUS);
+    campfireView.draw({ x, y, radius: slush, fire }, fit.scale, seconds);
   }
 
   /** Everyone who's about to be sent home */
@@ -266,19 +296,20 @@ async function startGame() {
     const small =
       !game && !heroControls.isFree() && onPicnic(places, world, hero);
     heroSize += ((small ? 0.6 : 1) - heroSize) * Math.min(seconds * 14, 1);
+    const gone = !game && freeze > 0;
+    friendSize += ((gone ? 0 : 1) - friendSize) * Math.min(seconds * 9, 1);
+    drawCampfire(seconds);
     if (game) {
       updateCampfire(world, game, seconds);
       hud.show(game);
-      campfireView.draw(world.slush!, fit.scale, seconds);
     } else {
       placesView.draw({
         places,
         world,
         hero,
         scale: fit.scale,
-        freeze,
+        active: freeze === 0,
         heroFree: heroControls.isFree(),
-        seconds,
       });
     }
     sprites.draw(world, fit.scale, {
@@ -286,6 +317,7 @@ async function startGame() {
       warmths: game?.fellas,
       worried: worried(),
       heroSize,
+      friendSize,
     });
   });
 

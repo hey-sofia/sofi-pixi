@@ -1,23 +1,14 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { CHARACTERS } from "../game/looks";
-import {
-  campfireArea,
-  choicesOn,
-  HOLDS,
-  lookOf,
-  picnicArea,
-} from "../game/places";
+import { choicesOn, HOLDS, lookOf, picnicArea } from "../game/places";
 import type { Choice, HeldId, Places } from "../game/places";
 import type { Body, World } from "../sim/world";
 import { MAX_SPRITES } from "../sim/world";
 import type { SceneTextures } from "../utils/assets";
 import type { CharacterTextures } from "./bodySprites";
-import { drawBlanket } from "./blanket";
-import { Flames } from "./flames";
+import { drawBlanket, rollRadius } from "./blanket";
 import { Label } from "./label";
 
-/** The same as the pond, so that one can turn into the other */
-const ICE = 0xdce8f8;
 const INK = 0x2d2955;
 const PALE = 0xf4f4f8;
 const DANGER = 0xf0686f;
@@ -49,20 +40,17 @@ type Scene = {
   hero: Body;
   /** Pixels in a world unit */
   scale: number;
-  /** How far the ice has spread over the whole screen, from 0 to 1 */
-  freeze: number;
+  /** Whether anything can be picked at the moment */
+  active: boolean;
   /** Whether nobody has hold of the hero */
   heroFree: boolean;
-  seconds: number;
 };
 
-/** Draws the picnic and the campfire, and what can be done at them */
+/** Draws the picnic, and what can be done at it or at the campfire */
 export class PlacesView extends Container {
   /** Goes in front of everyone, unlike the rest */
   readonly labels = new Container({ eventMode: "none" });
 
-  private readonly ice = new Graphics();
-  private readonly flames: Flames;
   private readonly blanket = new Graphics();
   private readonly basket: Sprite;
   private readonly choices = new Container();
@@ -79,7 +67,6 @@ export class PlacesView extends Container {
     private readonly fontFamily: string,
   ) {
     super({ eventMode: "none" });
-    this.flames = new Flames(art.flames);
     this.basket = new Sprite({
       texture: art.picnic,
       anchor: 0.5,
@@ -87,89 +74,76 @@ export class PlacesView extends Container {
     });
     this.callout = new Label(fontFamily, 26);
     this.choices.addChild(this.colours);
-    this.addChild(
-      this.ice,
-      this.flames,
-      this.blanket,
-      this.basket,
-      this.choices,
-    );
+    this.addChild(this.blanket, this.basket, this.choices);
     this.labels.addChild(this.ring, this.callout);
   }
 
   draw(scene: Scene) {
     this.scale.set(scene.scale);
     this.labels.scale.set(scene.scale);
-    this.drawCampfire(scene);
     this.drawPicnic(scene);
     this.drawCallout(scene);
   }
 
-  private drawCampfire({ places, world, freeze, seconds }: Scene) {
-    const { x, y, radius, fire } = campfireArea(
-      world,
-      places.campfire.openness,
-    );
-    const everything = Math.hypot(world.width, world.height);
-    const size = radius + (everything - radius) * freeze ** 2;
-    this.ice
-      .clear()
-      .circle(x, y, size * 1.25)
-      .fill({ color: 0xffe3b0, alpha: 0.22 })
-      .circle(x, y, size)
-      .fill(ICE)
-      .stroke({ color: INK, width: 5 });
-    this.flames.position.set(x, y);
-    this.flames.setSize(fire * 2);
-    if (!this.still.matches) this.flames.animate(seconds);
-  }
-
-  private drawPicnic({ places, world, freeze }: Scene) {
-    const { openness, page } = places.picnic;
-    const { x, y, width, height } = picnicArea(world, openness);
+  private drawPicnic(scene: Scene) {
+    const { places, world } = scene;
+    const { open, page } = places.picnic;
+    const rolling = this.still.matches ? Number(open) : places.picnic.openness;
+    const { x, y, width, height, rolledUp } = picnicArea(world, rolling);
     const size = `${Math.round(width)} ${Math.round(height)}`;
-    if (size !== this.blanketSize) drawBlanket(this.blanket, width, height);
+    if (size !== this.blanketSize) {
+      drawBlanket(this.blanket, width, height, rolledUp);
+    }
     this.blanketSize = size;
     this.blanket.position.set(x, y);
-    this.blanket.visible = freeze === 0;
 
     // packed away to make room for the choices
-    this.basket.visible = freeze === 0 && openness < 1;
-    this.basket.position.set(x, y - 8);
-    this.basket.setSize(124 * (1 - openness));
+    this.basket.visible = rolling < 0.5;
+    this.basket.position.set(x, y - 4);
+    // a negative size would leave it upside down
+    this.basket.setSize(136 * Math.max(1 - rolling * 2, 0));
 
-    const showing = freeze === 0 && openness > 0.6;
-    this.choices.visible = showing;
-    for (const { label } of this.drawn.values()) label.visible = false;
-    if (!showing) return;
-    this.choices.alpha = (openness - 0.6) / 0.4;
-
-    const choices = choicesOn(page, world);
-    for (const [id, { base, fill, mask }] of this.drawn) {
+    /** How much of something the ends have rolled past, from 0 to 1 */
+    const uncovered = (choice: Choice) => {
+      const edge = width / 2 - rollRadius(rolledUp) * 2;
+      const past = edge - Math.abs(choice.x - x) - choice.radius;
+      const inTheWay = this.basket.visible && Math.abs(choice.x - x) < 80;
+      return inTheWay ? 0 : Math.min(Math.max(past / 20, 0), 1);
+    };
+    const choices = rolling === 0 ? [] : choicesOn(page, world);
+    for (const [id, { base, fill, mask, label }] of this.drawn) {
       const visible = choices.some((choice) => choice.id === id);
-      base.visible = fill.visible = mask.visible = visible;
+      base.visible = fill.visible = mask.visible = label.visible = visible;
     }
     this.colours.clear();
     for (const choice of choices) {
-      if (choice.id === "colour") this.drawColour(choice, places.tint);
-      else this.drawChoice(choice, choice.id, places, world);
+      const alpha = uncovered(choice);
+      if (choice.id === "colour") {
+        this.drawColour(choice, places.tint, alpha);
+      } else this.drawChoice(choice, choice.id, scene, alpha);
     }
   }
 
-  private drawColour({ x, y, radius, tint }: Choice, chosen: number | null) {
+  private drawColour(
+    { x, y, radius, tint }: Choice,
+    chosen: number | null,
+    alpha: number,
+  ) {
     const isChosen = tint === chosen;
-    if (isChosen) this.colours.circle(x, y, radius + 8).fill(0xffffff);
+    if (isChosen) {
+      this.colours.circle(x, y, radius + 8).fill({ color: 0xffffff, alpha });
+    }
     this.colours
       .circle(x, y, radius)
-      .fill(tint)
-      .stroke({ color: 0x8a3040, width: isChosen ? 5 : 3 });
+      .fill({ color: tint, alpha })
+      .stroke({ color: 0x8a3040, width: isChosen ? 5 : 3, alpha });
   }
 
   private drawChoice(
     { x, y, radius }: Choice,
     id: HeldId,
-    places: Places,
-    world: World,
+    { places, world }: Scene,
+    alpha: number,
   ) {
     const drawn = this.drawn.get(id) ?? this.add(id);
     const { base, fill, mask, label } = drawn;
@@ -183,7 +157,7 @@ export class PlacesView extends Container {
     fill.position.set(x, y);
     base.setSize(size);
     fill.setSize(size);
-    base.alpha = usable ? 1 : 0.45;
+    base.alpha = usable ? alpha : alpha * 0.45;
     // usually fills up with its own colour, so it has to start without it
     base.tint = progress > 0 && !look.danger ? PALE : look.tint;
     fill.tint = look.danger ? DANGER : look.tint === PALE ? GOLD : look.tint;
@@ -194,7 +168,7 @@ export class PlacesView extends Container {
       .fill(0xffffff);
 
     label.show(look.name);
-    label.alpha = this.choices.alpha;
+    label.alpha = alpha;
     label.position.set(x, y + 76);
   }
 
@@ -214,11 +188,11 @@ export class PlacesView extends Container {
   }
 
   /** Says what's about to happen, above the dog so that they don't hide it */
-  private drawCallout({ places, world, hero, freeze, heroFree }: Scene) {
+  private drawCallout({ places, world, hero, active, heroFree }: Scene) {
     const { hovered, held, picnic, visited } = places;
     this.ring.clear();
     this.callout.visible = false;
-    if (freeze > 0) return;
+    if (!active) return;
 
     if (heroFree) {
       this.callout.show("Pick me up!");

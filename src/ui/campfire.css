@@ -1,10 +1,19 @@
 /* The page around the game, while it's being played */
-#app:is(.playing, .freezing) :is(header, .menu) {
+#app:is(.playing, .freezing) .menu {
   display: none;
 }
+/* fades as the ice spreads underneath it */
+header {
+  transition:
+    opacity 0.3s,
+    visibility 0.3s;
+}
+#app:is(.playing, .freezing) header {
+  opacity: 0;
+  visibility: hidden;
+}
 .playing #pixi-container {
-  /* the same colour as the ice around the campfire in the sandbox */
-  background: #dce8f8 url("./pond.svg") center / cover no-repeat;
+  background: #dce8f8;
 }
 
 .campfire {

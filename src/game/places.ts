@@ -55,7 +55,9 @@ export type Places = {
   visited: boolean;
 };
 
-const OPENING = 0.22;
+/** Seconds that each place takes to open, or close */
+const UNROLLING = 0.5;
+const SPREADING = 0.25;
 const OPEN_AFTER = 0.1;
 const CLOSE_AFTER = 0.6;
 /** How far outside a place the hero can be to open it, and to keep it open */
@@ -118,25 +120,30 @@ const slotWidth = ({ width }: Size) =>
 /** The blanket, measured from its middle */
 export function picnicArea(size: Size, openness: number) {
   const t = ease(openness);
-  const width = mix(220, slotWidth(size) * (SLOTS + 0.3), t);
-  const height = mix(120, 186, t);
+  const width = mix(260, slotWidth(size) * (SLOTS + 0.3), t);
+  const height = 186;
   return {
     x: size.width / 2,
     y: size.height - MARGIN - height / 2,
     width,
     height,
+    /** How much of the ends is still rolled up, from 1 to 0 */
+    rolledUp: 1 - t,
   };
 }
 
-/** The ice around the campfire, which spreads out to meet the hero */
+/**
+ * A window onto the pond that the game is played on, with a small version of
+ * its campfire. It spreads out to meet the hero.
+ */
 export function campfireArea({ width }: Size, openness: number) {
   const t = ease(openness);
   return {
     x: width - mix(95, 160, t),
     y: mix(97, 150, t),
     radius: mix(120, 235, t),
-    /** Size of the fire itself */
-    fire: mix(68, 95, t),
+    slush: mix(88, 150, t),
+    fire: mix(52, 66, t),
   };
 }
 
@@ -190,13 +197,13 @@ export function solidPlaces(places: Places, size: Size): Solid[] {
 }
 
 /** Opens or closes a place once the hero has been near, or away, for a bit */
-function visit(place: Place, near: boolean, seconds: number) {
+function visit(place: Place, near: boolean, seconds: number, duration: number) {
   place.waited = near === place.open ? 0 : place.waited + seconds;
   if (place.waited > (place.open ? CLOSE_AFTER : OPEN_AFTER)) {
     place.open = near;
     place.waited = 0;
   }
-  const change = seconds / OPENING;
+  const change = seconds / duration;
   place.openness = Math.min(
     Math.max(place.openness + (place.open ? change : -change), 0),
     1,
@@ -209,9 +216,9 @@ const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 function choiceAt(places: Places, size: Size, hero: Vec): Choice | null {
   const { picnic, campfire } = places;
   if (campfire.open && campfire.openness === 1) {
-    const { x, y, fire } = campfireArea(size, 1);
-    const choice: Choice = { id: "play", x, y, radius: fire };
-    if (distance(choice, hero) < fire + RADIUS) return choice;
+    const { x, y, slush } = campfireArea(size, 1);
+    const choice: Choice = { id: "play", x, y, radius: slush };
+    if (distance(choice, hero) < slush) return choice;
   }
   if (!picnic.open || picnic.openness < 1) return null;
   let nearest: Choice | null = null;
@@ -247,11 +254,21 @@ export function updatePlaces(
   const { picnic, campfire } = places;
   const wasOpen = picnic.open;
 
-  visit(picnic, hero !== null && nearPicnic(picnic, size, hero), seconds);
-  visit(campfire, hero !== null && nearCampfire(campfire, size, hero), seconds);
+  visit(
+    picnic,
+    hero !== null && nearPicnic(picnic, size, hero),
+    seconds,
+    UNROLLING,
+  );
+  visit(
+    campfire,
+    hero !== null && nearCampfire(campfire, size, hero),
+    seconds,
+    SPREADING,
+  );
   if (picnic.open) places.visited = true;
   if (picnic.openness === 0) picnic.page = "main";
-  // wherever the hero stops as the blanket unfolds wasn't picked on purpose
+  // wherever the hero stops as the blanket unrolls wasn't picked on purpose
   if (hero && ((picnic.open && !wasOpen) || isOpening(picnic))) {
     places.blocked = { id: null, at: { ...hero }, untilLeft: false };
   }

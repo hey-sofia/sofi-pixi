@@ -43,7 +43,7 @@ const find = (places: Places, id: HeldId, size = SIZE) =>
 function visitPicnic(size = SIZE) {
   const places = newPlaces();
   const { x, y, height } = picnicArea(size, 0);
-  stay(places, { x: x + 60, y: y - height / 2 }, 0.5, { size });
+  stay(places, { x: x + 60, y: y - height / 2 }, 0.8, { size });
   return places;
 }
 

@@ -26,6 +26,8 @@ type DrawOptions = {
   worried?: ReadonlySet<string>;
   /** Shrinks the hero, so that they don't cover up what's underneath */
   heroSize?: number;
+  /** Shrinks everyone else, as they come and go */
+  friendSize?: number;
 };
 type Drawn = { sprite: Sprite; pose: Pose; stars?: Container };
 
@@ -63,7 +65,13 @@ export class BodySprites {
   draw(
     { bodies }: World,
     scale: number,
-    { seconds = 0, warmths, worried, heroSize = 1 }: DrawOptions = {},
+    {
+      seconds = 0,
+      warmths,
+      worried,
+      heroSize = 1,
+      friendSize = 1,
+    }: DrawOptions = {},
   ) {
     this.time += seconds;
     const gone = new Set(this.drawn.keys());
@@ -75,10 +83,11 @@ export class BodySprites {
       if (body.character === "lilFella") {
         this.dressFella(drawn, body, scale, warmths?.get(body.id));
       }
-      if (body.role === "hero") {
-        const { x, y } = drawn.sprite.scale;
-        drawn.sprite.scale.set(x * heroSize, y * heroSize);
-      } else if (worried?.has(body.id) && !this.still.matches) {
+      const size = body.role === "hero" ? heroSize : friendSize;
+      const { x, y } = drawn.sprite.scale;
+      drawn.sprite.scale.set(x * size, y * size);
+      drawn.stars?.scale.set(scale * size);
+      if (worried?.has(body.id) && !this.still.matches) {
         drawn.sprite.rotation = Math.sin(this.time * 24) * 0.14;
       } else if (body.character === "logo") {
         drawn.sprite.rotation = 0;
