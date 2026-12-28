@@ -1,0 +1,158 @@
+import {
+  bounceOffWalls,
+  collisionResponse,
+  separate,
+  touching,
+} from "./collision";
+import { speedOf } from "./world";
+import type { Body, Command, GameEvent, World } from "./world";
+
+export const TICKS_PER_SECOND = 60;
+
+/** Fraction of the distance to its target a following body covers per tick */
+const FOLLOW_SPEED = 0.4;
+/** Fraction of velocity kept per tick */
+const DAMPING = 0.99;
+const MAX_ENEMY_SPEED = 80;
+/** Limits how much speed the enemy keeps, and gains from the hero, in a hit */
+const ENEMY_SPEED_KEPT = 0.9;
+const HERO_SPEED_GAINED = 1.15;
+/** Longest slice of a tick simulated in one go */
+const MAX_SLICE = 0.25;
+
+/**
+ * Applies `commands`, then advances the world by `ticks`. Each tick is split
+ * into slices small enough that bodies can't pass through each other between
+ * collision checks.
+ */
+export function step(
+  world: World,
+  commands: readonly Command[] = [],
+  ticks = 1,
+): GameEvent[] {
+  for (const command of commands) apply(world, command);
+
+  const events: GameEvent[] = [];
+  let remaining = ticks;
+  while (remaining > 0) {
+    const dt = Math.min(remaining, sliceSize(world));
+    advance(world, dt, events);
+    remaining -= dt;
+  }
+  return events;
+}
+
+function apply(world: World, command: Command) {
+  if (command.type === "resize") {
+    world.width = command.width;
+    world.height = command.height;
+    return;
+  }
+
+  const body = world.bodies.find(({ id }) => id === command.id);
+  if (!body) return;
+  body.motion =
+    command.type === "follow"
+      ? { kind: "following", target: command.target }
+      : { kind: "free" };
+}
+
+function sliceSize({ bodies }: World) {
+  const top = { hero: 0, enemy: 0 };
+  let smallest = Infinity;
+  for (const body of bodies) {
+    const { motion, role, radius } = body;
+    const speed =
+      motion.kind === "following"
+        ? -Math.log(1 - FOLLOW_SPEED) *
+          Math.hypot(motion.target.x - body.x, motion.target.y - body.y)
+        : speedOf(body);
+    top[role] = Math.max(top[role], speed);
+    smallest = Math.min(smallest, radius);
+  }
+
+  return Math.min(MAX_SLICE, smallest / 2 / (top.hero + top.enemy || 1));
+}
+
+function advance(world: World, dt: number, events: GameEvent[]) {
+  const { bodies, width, height, impulsePower } = world;
+  const heroes = bodies.filter(({ role }) => role === "hero");
+  const enemies = bodies.filter(({ role }) => role === "enemy");
+
+  for (const body of bodies) move(body, dt);
+
+  for (const enemy of enemies) {
+    for (const hero of heroes) {
+      if (!touching(hero, enemy)) continue;
+      enemy.motion = { kind: "free" };
+      if (hit(hero, enemy, impulsePower)) {
+        events.push({ type: "hit", hero: hero.id, enemy: enemy.id });
+      }
+      separate(enemy, hero);
+    }
+
+    if (bounceOffWalls(enemy, width, height)) {
+      enemy.motion = { kind: "free" };
+      events.push({ type: "wall", id: enemy.id });
+      // the wall may have pushed the enemy back into a hero
+      for (const hero of heroes) separate(hero, enemy);
+    }
+  }
+
+  for (const hero of heroes) {
+    // a following hero can go past the edges to reach its target
+    if (hero.motion.kind === "following") continue;
+    if (bounceOffWalls(hero, width, height)) {
+      events.push({ type: "wall", id: hero.id });
+    }
+  }
+}
+
+function move(body: Body, dt: number) {
+  const { motion } = body;
+  if (motion.kind === "following") {
+    const dx = motion.target.x - body.x;
+    const dy = motion.target.y - body.y;
+    // kept up to date so that hits, and being released, carry momentum
+    body.vx = dx * FOLLOW_SPEED;
+    body.vy = dy * FOLLOW_SPEED;
+
+    // always less than 1, so it can't overshoot the target
+    const follow = 1 - Math.pow(1 - FOLLOW_SPEED, dt);
+    body.x += dx * follow;
+    body.y += dy * follow;
+    return;
+  }
+
+  if (motion.kind === "free") {
+    const damping = Math.pow(DAMPING, dt);
+    body.vx *= damping;
+    body.vy *= damping;
+  }
+  body.x += body.vx * dt;
+  body.y += body.vy * dt;
+}
+
+/** Small impact on the hero, big impact on the enemy */
+function hit(hero: Body, enemy: Body, impulsePower: number) {
+  const push = collisionResponse(enemy, hero, impulsePower);
+  if (!push) return false;
+
+  // without this an enemy trapped against a wall gets faster and faster
+  const maxSpeed = Math.min(
+    speedOf(enemy) * ENEMY_SPEED_KEPT + speedOf(hero) * HERO_SPEED_GAINED,
+    MAX_ENEMY_SPEED,
+  );
+
+  hero.vx = push.x * enemy.mass * 0.1;
+  hero.vy = push.y * enemy.mass * 0.1;
+  enemy.vx = -(push.x * hero.mass);
+  enemy.vy = -(push.y * hero.mass);
+
+  const speed = speedOf(enemy);
+  if (speed > maxSpeed) {
+    enemy.vx = (enemy.vx / speed) * maxSpeed;
+    enemy.vy = (enemy.vy / speed) * maxSpeed;
+  }
+  return true;
+}

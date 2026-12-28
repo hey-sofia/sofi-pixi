@@ -14,9 +14,9 @@ const loadFontFamily = async () => {
   }
 };
 
-export const infoText = async (text: string, visible: boolean = false) => {
+export const infoText = async (text: string) => {
   const fontFamily = await loadFontFamily();
-  const t = new BitmapText({
+  return new BitmapText({
     text,
     style: {
       fill: 0xffffff,
@@ -25,8 +25,4 @@ export const infoText = async (text: string, visible: boolean = false) => {
       align: "center",
     },
   });
-
-  t.visible = visible;
-
-  return t;
 };

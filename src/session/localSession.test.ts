@@ -1,7 +1,6 @@
-import { Point, Rectangle, Texture } from "pixi.js";
 import { describe, expect, it } from "vitest";
-import { PhysicsSprite } from "../types/sprites/PhysicsSprite";
-import { updateWorld, World } from "./simulation";
+import type { Body, GameEvent, World } from "../sim/world";
+import { LocalSession } from "./localSession";
 
 const RADIUS = 50;
 const FRAME_RATES = [10, 30, 60, 120, 144];
@@ -20,44 +19,56 @@ type Scene = {
 /** The only part of these tests that knows how the game is put together */
 function play(scene: Scene) {
   const { pointer, width = 1600, height = 900, floating = false } = scene;
-  const sprite = (start: Start, mass: number, attachedToMouse: boolean) => {
-    const s = new PhysicsSprite({
-      texture: Texture.WHITE,
-      shapeType: "circle",
-      radius: RADIUS,
-      mass,
-      point: new Point(start.x, start.y),
-      attachedToMouse,
-    });
-    s.velocity.set(start.vx ?? 0, start.vy ?? 0);
-    return s;
+  const hero: Body = {
+    id: "hero",
+    role: "hero",
+    character: "logo",
+    vx: 0,
+    vy: 0,
+    radius: RADIUS,
+    mass: 1,
+    motion: pointer ? { kind: "following", target: pointer } : { kind: "free" },
+    ...(scene.hero ?? { x: 200, y: 200 }),
+  };
+  const enemy: Body = {
+    id: "enemy",
+    role: "enemy",
+    character: "lilFella",
+    vx: 0,
+    vy: 0,
+    radius: RADIUS,
+    mass: 3,
+    motion: { kind: floating ? "floating" : "free" },
+    ...(scene.enemy ?? { x: 1400, y: 700 }),
   };
 
-  const world: World = {
-    hero: sprite(scene.hero ?? { x: 200, y: 200 }, 1, !!pointer),
-    enemy: sprite(scene.enemy ?? { x: 1400, y: 700 }, 3, false),
-    mousePoint: new Point(pointer?.x, pointer?.y),
-    screen: new Rectangle(0, 0, width, height),
+  let shown: World = {
+    width,
+    height,
     impulsePower: 4.6,
-    hasCollided: !floating,
+    bodies: [hero, enemy],
   };
-  const read = (s: PhysicsSprite) => ({
-    x: s.x,
-    y: s.y,
-    vx: s.velocity.x,
-    vy: s.velocity.y,
-  });
+  const session = new LocalSession(structuredClone(shown));
+  const events: GameEvent[] = [];
+  const read = (id: string) => {
+    const { x, y, vx, vy } = shown.bodies.find((body) => body.id === id)!;
+    return { x, y, vx, vy };
+  };
 
   return {
-    hero: () => read(world.hero),
-    enemy: () => read(world.enemy),
-    resize(newWidth: number, newHeight: number) {
-      world.screen.width = newWidth;
-      world.screen.height = newHeight;
-    },
+    events,
+    hero: () => read("hero"),
+    enemy: () => read("enemy"),
+    follow: (x: number, y: number) =>
+      session.send({ type: "follow", id: "hero", target: { x, y } }),
+    release: () => session.send({ type: "release", id: "hero" }),
+    resize: (newWidth: number, newHeight: number) =>
+      session.send({ type: "resize", width: newWidth, height: newHeight }),
     run(seconds: number, fps = 60, onFrame?: () => void) {
       for (let i = 0; i < Math.round(seconds * fps); i++) {
-        updateWorld(world, 60 / fps);
+        const frame = session.advance(1 / fps);
+        shown = frame.world;
+        events.push(...frame.events);
         onFrame?.();
       }
     },
@@ -212,5 +223,52 @@ describe("enemy", () => {
         expect(gap).toBeGreaterThanOrEqual(2 * RADIUS - 0.01);
       });
     }
+  });
+});
+
+describe("commands", () => {
+  it("show on the next frame, even between ticks", () => {
+    const game = play({ hero: { x: 200, y: 200 } });
+    game.follow(900, 200);
+    game.run(1 / 240, 240);
+
+    expect(game.hero().x).toBeGreaterThan(200);
+  });
+
+  it("release the hero with the speed it had", () => {
+    const game = play({
+      hero: { x: 200, y: 200 },
+      pointer: { x: 900, y: 200 },
+    });
+    game.run(2 / 60);
+    const released = game.hero();
+    game.release();
+    game.run(1 / 60);
+
+    expect(released.vx).toBeGreaterThan(0);
+    expect(game.hero().vx).toBeCloseTo(released.vx * 0.99, 5);
+  });
+});
+
+describe("events", () => {
+  it("report hits and wall bounces once each", () => {
+    const game = play({
+      hero: { x: 800, y: 450 },
+      enemy: { x: 1000, y: 450, vx: -10 },
+      width: 1300,
+    });
+    game.run(1.2, 120);
+
+    expect(game.events).toEqual([
+      { type: "hit", hero: "hero", enemy: "enemy" },
+      { type: "wall", id: "enemy" },
+    ]);
+  });
+
+  it("are empty when nothing touches", () => {
+    const game = play({ enemy: { x: 1000, y: 450, vx: 1 } });
+    game.run(1);
+
+    expect(game.events).toEqual([]);
   });
 });

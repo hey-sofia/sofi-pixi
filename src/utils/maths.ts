@@ -1,12 +1,3 @@
-import { Point } from "pixi.js";
-
-/** Calculate the distance between two points */
-function distance(pointA: Point, pointB: Point) {
-  const x = pointA.x - pointB.x;
-  const y = pointA.y - pointB.y;
-  return Math.hypot(x, y);
-}
-
 /**
  * Returns a value in between the two given numbers `a` and `b`.
  * @param t Normalised timer value to aid animation
@@ -24,4 +15,4 @@ const lerp = (
   return absoluteA + (absoluteB - absoluteA) * t;
 };
 
-export { distance, lerp };
+export { lerp };
