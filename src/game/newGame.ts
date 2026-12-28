@@ -25,7 +25,8 @@ export function newGame({ width, height, sprites, random }: Options): World {
     x: ((i % columns) + 0.5) * cell.width,
     y: (Math.floor(i / columns) + 0.5) * cell.height,
   }));
-  const [heroStart] = spots.splice(Math.floor(columns / 2), 1);
+  // the middle of the top row, or left of it to stay clear of the campfire
+  const [heroStart] = spots.splice(Math.floor((columns - 1) / 2), 1);
 
   const world: World = {
     width,

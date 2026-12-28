@@ -17,6 +17,16 @@ const ROSY = new Color(0xf58f8f);
 const tintFor = ({ warmth, rosy }: Warmth) =>
   tweenColor(COLD, ROSY, rosy ? 0.7 + warmth * 0.3 : warmth * 0.45);
 
+type DrawOptions = {
+  /** How long it's been since the last time */
+  seconds?: number;
+  /** How warm each fella is by id, if that matters */
+  warmths?: ReadonlyMap<string, Warmth>;
+  /** Ids of everyone who's about to be sent home */
+  worried?: ReadonlySet<string>;
+  /** Shrinks the hero, so that they don't cover up what's underneath */
+  heroSize?: number;
+};
 type Drawn = { sprite: Sprite; pose: Pose; stars?: Container };
 
 /** Three stars that circle a knocked fella, in world units */
@@ -50,15 +60,10 @@ export class BodySprites {
     return this.drawn.get(id)?.sprite;
   }
 
-  /**
-   * @param seconds How long it's been since the last time
-   * @param warmths How warm each fella is by id, if that matters
-   */
   draw(
     { bodies }: World,
     scale: number,
-    seconds = 0,
-    warmths?: ReadonlyMap<string, Warmth>,
+    { seconds = 0, warmths, worried, heroSize = 1 }: DrawOptions = {},
   ) {
     this.time += seconds;
     const gone = new Set(this.drawn.keys());
@@ -69,6 +74,14 @@ export class BodySprites {
       this.place(drawn, body, scale);
       if (body.character === "lilFella") {
         this.dressFella(drawn, body, scale, warmths?.get(body.id));
+      }
+      if (body.role === "hero") {
+        const { x, y } = drawn.sprite.scale;
+        drawn.sprite.scale.set(x * heroSize, y * heroSize);
+      } else if (worried?.has(body.id) && !this.still.matches) {
+        drawn.sprite.rotation = Math.sin(this.time * 24) * 0.14;
+      } else if (body.character === "logo") {
+        drawn.sprite.rotation = 0;
       }
     }
     for (const id of gone) {

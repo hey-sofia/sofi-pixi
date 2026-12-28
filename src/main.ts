@@ -1,56 +1,41 @@
-import { Application, isMobile, Rectangle } from "pixi.js";
+import { Application, Container, isMobile } from "pixi.js";
 import { newCampfire, next, updateCampfire } from "./game/campfire";
 import type { CampfireGame } from "./game/campfire";
+import type { Look } from "./game/looks";
 import { DEFAULT_SPRITES, newGame } from "./game/newGame";
+import {
+  choicesOn,
+  closePlaces,
+  lookOf,
+  newPlaces,
+  onPicnic,
+  picnicArea,
+  solidPlaces,
+  updatePlaces,
+} from "./game/places";
+import type { Action } from "./game/places";
 import { roomySpot } from "./game/roomySpot";
 import { addHeroControls } from "./input/heroControls";
 import { addKeyboard } from "./input/keyboard";
 import { LocalSession } from "./session/localSession";
-import type { Body } from "./sim/world";
-import { UIButton } from "./types/ui/components/buttons";
-import { UIColors } from "./types/ui/colors";
+import { RADIUS } from "./sim/commands";
+import type { Body, CharacterId } from "./sim/world";
+import { loadFontFamily } from "./types/ui/text/info";
 import { CampfireHud } from "./ui/campfireHud";
 import { Hints } from "./ui/hints";
 import { Menu } from "./ui/menu";
-import { initAssets, loadTextures } from "./utils/assets";
+import { initAssets, loadSceneTextures, loadTextures } from "./utils/assets";
 import { BodySprites } from "./view/bodySprites";
-import { CampfireView, loadCampfire } from "./view/campfireView";
+import { CampfireView } from "./view/campfireView";
 import { fitWorld } from "./view/fitWorld";
-
-const SHOCKWAVE_BUTTON = new Rectangle(20, 20, 140, 50);
-const SHUFFLE_BUTTON = new Rectangle(170, 20, 110, 50);
-/** The space that both buttons take up */
-const BUTTON_AREA = SHOCKWAVE_BUTTON.clone().enlarge(SHUFFLE_BUTTON);
+import { PlacesView } from "./view/placesView";
 
 /** How fast the keyboard moves the hero, in world units per second */
 const KEYBOARD_SPEED = 900;
+/** How long the ice takes to cover the sandbox before a game */
+const FREEZE_SECONDS = 0.5;
 
 const randomAngle = () => Math.random() * Math.PI * 2;
-
-function addButton(
-  app: Application,
-  { x, y, width, height }: Rectangle,
-  labelText: string,
-  onPress: () => void,
-) {
-  const button = new UIButton(
-    {
-      labelText,
-      onPress,
-      layout: {
-        backgroundColor: UIColors.LILAC_FILL,
-        borderRadius: 20,
-        width,
-        height,
-        alignContent: "center",
-      },
-    },
-    app.ticker,
-  );
-  button.position.set(x, y);
-  app.stage.addChild(button);
-  return button;
-}
 
 async function startGame() {
   // initialise PixiJS
@@ -63,6 +48,7 @@ async function startGame() {
     autoDensity: true,
     resolution: window.devicePixelRatio,
   });
+  const page = document.getElementById("app")!;
   document.getElementById("pixi-container")!.appendChild(app.canvas);
   app.stage.eventMode = "static";
   app.stage.cursor = "auto";
@@ -74,9 +60,13 @@ async function startGame() {
   // load assets
   await initAssets();
 
-  const textures = await loadTextures();
+  const [textures, scenery, fontFamily] = await Promise.all([
+    loadTextures(),
+    loadSceneTextures(),
+    loadFontFamily(),
+  ]);
   // touch devices can't right-click, so they don't need the hints
-  const hints = isMobile.any ? null : await Hints.create(app, BUTTON_AREA);
+  const hints = isMobile.any ? null : await Hints.create();
 
   let fit = fitWorld(app.screen);
   // e.g. ?sprites=50, to try out a full screen
@@ -89,32 +79,29 @@ async function startGame() {
   });
   const session = new LocalSession(world);
   const hero = world.bodies.find(({ role }) => role === "hero")!;
+  const places = newPlaces();
 
-  const shockwave = () => session.send({ type: "shockwave", id: hero.id });
-  const shuffle = () => session.send({ type: "shuffle", angle: randomAngle() });
-  const buttons = [
-    addButton(app, SHOCKWAVE_BUTTON, "Shockwave", shockwave),
-    addButton(app, SHUFFLE_BUTTON, "Shuffle", shuffle),
-  ];
-
-  const sprites = new BodySprites(app.stage, textures);
+  const campfireView = new CampfireView(scenery);
+  const placesView = new PlacesView(scenery, textures, fontFamily);
+  const characters = new Container();
+  app.stage.addChild(campfireView, placesView);
+  if (hints) app.stage.addChild(hints);
+  app.stage.addChild(characters, placesView.labels);
+  const sprites = new BodySprites(characters, textures);
   sprites.draw(world, fit.scale);
-  const heroSprite = sprites.get(hero.id)!;
-  // in front of the hero, but behind everything else
-  if (hints) {
-    app.stage.addChildAt(hints, app.stage.getChildIndex(heroSprite) + 1);
-  }
 
   /** The game being played, if it isn't the sandbox */
   let game: CampfireGame | null = null;
+  /** How far the ice has spread over the sandbox, on the way into a game */
+  let freeze = 0;
   const inSandbox = (action: () => void) => () => {
-    if (!game) action();
+    if (!game && freeze === 0) action();
   };
 
   const heroControls = addHeroControls({
     stage: app.stage,
     screen: app.screen,
-    heroSprite,
+    heroSprite: sprites.get(hero.id)!,
     heroId: hero.id,
     heroPosition: () => ({ x: hero.x * fit.scale, y: hero.y * fit.scale }),
     // the pointer can be left off screen when the window shrinks
@@ -130,66 +117,86 @@ async function startGame() {
     canFree: () => !game,
   });
 
-  const removeNewest = () => {
-    const newest = world.bodies.filter(({ role }) => role === "enemy").pop();
-    if (newest) session.send({ type: "remove", id: newest.id });
+  const friends = () => world.bodies.filter(({ role }) => role === "enemy");
+  const sendHome = (leaving: Body[]) => {
+    for (const { id } of leaving) session.send({ type: "remove", id });
   };
-  const menu = new Menu(document.getElementById("app")!, {
-    add: (look) =>
-      session.send({
-        type: "spawn",
-        ...look,
-        at: roomySpot(world, Math.random),
-        angle: randomAngle(),
-      }),
-    remove: removeNewest,
+  const sendNewest = () => sendHome(friends().slice(-1));
+  const sendEveryone = () => sendHome(friends());
+  const shockwave = () => session.send({ type: "shockwave", id: hero.id });
+  const shuffle = () => session.send({ type: "shuffle", angle: randomAngle() });
+
+  const add = (look: Look) =>
+    session.send({
+      type: "spawn",
+      ...look,
+      at: roomySpot(world, Math.random),
+      angle: randomAngle(),
+    });
+  /** Hops up out of the picnic, above the character that was picked */
+  const addFromPicnic = (character: CharacterId) => {
+    const { y, height } = picnicArea(world, 1);
+    const { x } = choicesOn("add", world).find(({ id }) => id === character)!;
+    session.send({
+      type: "spawn",
+      ...lookOf(places, character),
+      at: { x, y: y - height / 2 - RADIUS - 5 },
+      angle: -Math.PI / 2 + (Math.random() - 0.5) * 1.2,
+    });
+  };
+
+  const actions: Record<Action, () => void> = {
+    lilFella: () => addFromPicnic("lilFella"),
+    logo: () => addFromPicnic("logo"),
+    shockwave,
+    shuffle,
+    letGo: () => heroControls.free(),
+    newest: sendNewest,
+    everyone: sendEveryone,
+    play: () => {
+      freeze = Number.MIN_VALUE;
+      page.classList.add("freezing");
+    },
+  };
+
+  const menu = new Menu(page, {
+    add,
+    shockwave,
+    shuffle,
     toggleHero: heroControls.toggle,
-    play: () => void play(),
+    sendNewest,
+    sendEveryone,
+    play: inSandbox(actions.play),
   });
 
-  let campfire: CampfireView | null = null;
   /** The sandbox's enemies, kept for when the game is over */
-  let sandboxEnemies: Body[] = [];
-  const hud = new CampfireHud(document.getElementById("app")!, {
+  let sandboxFriends: Body[] = [];
+  const hud = new CampfireHud(page, {
     next: () => {
       if (game) next(world, game, Math.random);
     },
     leave: () => {
       game = null;
       delete world.slush;
-      world.bodies = [hero, ...sandboxEnemies];
+      world.bodies = [hero, ...sandboxFriends];
       hud.hide();
       showMode();
     },
   });
 
   function showMode() {
-    document.getElementById("app")!.classList.toggle("playing", game !== null);
-    for (const button of buttons) button.visible = !game;
+    page.classList.toggle("playing", game !== null);
+    page.classList.remove("freezing");
     if (hints) hints.visible = !game;
-    if (campfire) campfire.visible = game !== null;
+    campfireView.visible = game !== null;
+    placesView.visible = placesView.labels.visible = !game;
   }
 
-  let loading = false;
-  async function play() {
-    if (loading || game) return;
-    loading = true;
-    menu.showGame("loading");
-    try {
-      campfire ??= app.stage.addChildAt(
-        new CampfireView(await loadCampfire()),
-        0,
-      );
-    } catch (error) {
-      console.error("Failed to load the campfire", error);
-      menu.showGame("failed");
-      return;
-    } finally {
-      loading = false;
-    }
-    menu.showGame("ready");
-    menu.close();
-    sandboxEnemies = world.bodies.filter(({ role }) => role === "enemy");
+  function play() {
+    freeze = 0;
+    closePlaces(places);
+    delete world.solids;
+    sandboxFriends = friends();
     game = newCampfire(world, Math.random);
     heroControls.attach();
     showMode();
@@ -198,10 +205,10 @@ async function startGame() {
   const heldDirection = addKeyboard({
     " ": inSandbox(shockwave),
     x: inSandbox(shuffle),
-    "+": inSandbox(() => menu.add()),
+    "+": inSandbox(() => add(lookOf(places, "lilFella"))),
     // the same key as + on most keyboards, without needing shift
-    "=": inSandbox(() => menu.add()),
-    "-": inSandbox(removeNewest),
+    "=": inSandbox(() => add(lookOf(places, "lilFella"))),
+    "-": inSandbox(sendNewest),
     f: inSandbox(heroControls.toggle),
     m: inSandbox(() => menu.toggle()),
   });
@@ -217,6 +224,32 @@ async function startGame() {
   });
   app.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let heroSize = 1;
+
+  function updateSandbox(seconds: number) {
+    if (freeze > 0) {
+      freeze = still.matches ? 1 : freeze + seconds / FREEZE_SECONDS;
+      if (freeze >= 1) play();
+      return;
+    }
+    const visitor = {
+      hero: heroControls.isFree() ? null : hero,
+      steering: heroControls.isSteering(),
+    };
+    const action = updatePlaces(places, world, visitor, seconds);
+    world.solids = solidPlaces(places, world);
+    if (action) actions[action]();
+    menu.showCount(world.bodies.length);
+  }
+
+  /** Everyone who's about to be sent home */
+  function worried() {
+    const { newest, everyone } = places.held;
+    const leaving = everyone ? friends() : newest ? friends().slice(-1) : [];
+    return new Set(leaving.map(({ id }) => id));
+  }
+
   app.ticker.add(({ deltaMS }) => {
     const direction = heldDirection();
     if (direction) {
@@ -225,16 +258,35 @@ async function startGame() {
     }
 
     const seconds = deltaMS / 1000;
+    if (!game) updateSandbox(seconds);
     // everyone waits until the player is ready
     if (game?.phase !== "ready") session.advance(seconds);
+
+    // out of the way of what's underneath
+    const small =
+      !game && !heroControls.isFree() && onPicnic(places, world, hero);
+    heroSize += ((small ? 0.6 : 1) - heroSize) * Math.min(seconds * 14, 1);
     if (game) {
       updateCampfire(world, game, seconds);
       hud.show(game);
-      campfire!.draw(world.slush!, fit.scale, seconds);
+      campfireView.draw(world.slush!, fit.scale, seconds);
     } else {
-      menu.showCount(world.bodies.length);
+      placesView.draw({
+        places,
+        world,
+        hero,
+        scale: fit.scale,
+        freeze,
+        heroFree: heroControls.isFree(),
+        seconds,
+      });
     }
-    sprites.draw(world, fit.scale, seconds, game?.fellas);
+    sprites.draw(world, fit.scale, {
+      seconds,
+      warmths: game?.fellas,
+      worried: worried(),
+      heroSize,
+    });
   });
 
   // everything's loaded, show stage

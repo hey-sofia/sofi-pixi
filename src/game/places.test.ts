@@ -1,0 +1,216 @@
+import { describe, expect, it } from "vitest";
+import { step } from "../sim/step";
+import type { Vec } from "../sim/world";
+import { CHARACTERS, COLOURS } from "./looks";
+import { newGame } from "./newGame";
+import {
+  campfireArea,
+  choicesOn,
+  closePlaces,
+  HOLDS,
+  lookOf,
+  newPlaces,
+  picnicArea,
+  solidPlaces,
+  updatePlaces,
+} from "./places";
+import type { Action, HeldId, Places } from "./places";
+
+const SIZE = { width: 1280, height: 800 };
+const PHONE = { width: 645, height: 1395 };
+const FAR = { x: 300, y: 300 };
+const FRAME = 1 / 60;
+
+/** Keeps the hero somewhere, and returns everything picked along the way */
+function stay(
+  places: Places,
+  hero: Vec | null,
+  seconds: number,
+  { size = SIZE, steering = true } = {},
+) {
+  const picked: Action[] = [];
+  for (let i = 0; i < Math.round(seconds / FRAME); i++) {
+    const action = updatePlaces(places, size, { hero, steering }, FRAME);
+    if (action) picked.push(action);
+  }
+  return picked;
+}
+
+const find = (places: Places, id: HeldId, size = SIZE) =>
+  choicesOn(places.picnic.page, size).find((choice) => choice.id === id)!;
+
+/** Opens the picnic, by coming to the top of it between two choices */
+function visitPicnic(size = SIZE) {
+  const places = newPlaces();
+  const { x, y, height } = picnicArea(size, 0);
+  stay(places, { x: x + 60, y: y - height / 2 }, 0.5, { size });
+  return places;
+}
+
+describe("picnic", () => {
+  it("opens when the hero comes over, and closes after they've gone", () => {
+    const places = visitPicnic();
+    expect(places.picnic).toMatchObject({ open: true, openness: 1 });
+    stay(places, FAR, 0.3);
+    expect(places.picnic.open).toBe(true);
+    stay(places, FAR, 1);
+    expect(places.picnic).toMatchObject({ open: false, openness: 0 });
+  });
+
+  it("stays closed when the hero rushes past", () => {
+    const places = newPlaces();
+    stay(places, picnicArea(SIZE, 0), 0.05);
+    stay(places, FAR, 0.5);
+    expect(places.picnic.openness).toBe(0);
+  });
+
+  it("picks nothing if the hero stops where they came in", () => {
+    const places = newPlaces();
+    expect(stay(places, find(places, "shuffle"), 5)).toEqual([]);
+    expect(places.picnic).toMatchObject({ open: true, page: "main" });
+  });
+
+  it.each(["shockwave", "shuffle", "letGo"] as const)(
+    "picks %s once it's been held for long enough",
+    (id) => {
+      const places = visitPicnic();
+      const choice = find(places, id);
+      expect(stay(places, choice, HOLDS[id] - 0.1)).toEqual([]);
+      expect(stay(places, choice, 0.2)).toEqual([id]);
+      // only once, until the hero comes back to it
+      expect(stay(places, choice, 5)).toEqual([]);
+      stay(places, find(places, "add"), 0.1);
+      expect(stay(places, choice, HOLDS[id] + 0.1)).toEqual([id]);
+    },
+  );
+
+  it("drains a choice once the hero moves off it", () => {
+    const places = visitPicnic();
+    stay(places, find(places, "letGo"), 0.8);
+    expect(places.held.letGo).toBeCloseTo(0.8);
+    stay(places, find(places, "add"), 0.2);
+    expect(places.held.letGo).toBeCloseTo(0.4);
+  });
+
+  it("doesn't pick anything if the player has left the hero there", () => {
+    const places = visitPicnic();
+    const away = { steering: false };
+    expect(stay(places, find(places, "letGo"), 5, away)).toEqual([]);
+    expect(places.picnic.open).toBe(true);
+  });
+
+  it("adds friends in the chosen colour for as long as it's held", () => {
+    const places = visitPicnic();
+    stay(places, find(places, "add"), 0.5);
+    expect(places.picnic.page).toBe("add");
+    expect(lookOf(places, "logo").tint).toBe(CHARACTERS.logo.tint);
+
+    const mint = COLOURS[3].tint;
+    const colours = choicesOn("add", SIZE);
+    stay(
+      places,
+      colours.find(({ tint }) => tint === mint)!,
+      0.05,
+    );
+    const picked = stay(places, find(places, "logo"), 1.6);
+    expect(picked).toEqual(["logo", "logo", "logo"]);
+    expect(lookOf(places, "logo")).toEqual({ character: "logo", tint: mint });
+  });
+
+  it("doesn't go straight back when a page appears under the hero", () => {
+    const places = visitPicnic();
+    stay(places, find(places, "add"), 5);
+    expect(places.picnic.page).toBe("add");
+  });
+
+  it("takes three seconds to send everyone home", () => {
+    const places = visitPicnic();
+    stay(places, find(places, "sendHome"), 0.5);
+    stay(places, find(places, "newest"), 0.1);
+    const everyone = find(places, "everyone");
+    expect(stay(places, everyone, 2.9)).toEqual([]);
+    expect(stay(places, everyone, 0.2)).toEqual(["everyone"]);
+  });
+
+  it("closes when the hero is let go, and remembers the colour", () => {
+    const places = visitPicnic();
+    places.tint = COLOURS[2].tint;
+    stay(places, null, 1);
+    expect(places.picnic.open).toBe(false);
+    closePlaces(places);
+    expect(places.tint).toBe(COLOURS[2].tint);
+  });
+
+  it.each([
+    ["phone", PHONE],
+    ["desktop", SIZE],
+  ])("fits every choice on the blanket without overlaps: %s", (_, size) => {
+    const { x, y, width, height } = picnicArea(size, 1);
+    expect(width).toBeLessThanOrEqual(size.width - 20);
+    for (const page of ["main", "add", "sendHome"] as const) {
+      const choices = choicesOn(page, size);
+      for (const a of choices) {
+        expect(Math.abs(a.x - x) + a.radius).toBeLessThan(width / 2);
+        expect(Math.abs(a.y - y) + a.radius).toBeLessThan(height / 2);
+        for (const b of choices) {
+          if (a === b) continue;
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(
+            a.radius + b.radius,
+          );
+        }
+      }
+    }
+  });
+});
+
+describe("campfire", () => {
+  it("starts a game after a second beside the fire, but not on the ice", () => {
+    const places = newPlaces();
+    const { x, y } = campfireArea(SIZE, 1);
+    stay(places, { x: x - 60, y }, 0.3);
+    stay(places, { x: x - 220, y }, 1);
+    expect(stay(places, { x: x - 220, y }, 3)).toEqual([]);
+    expect(places.campfire.open).toBe(true);
+    expect(stay(places, { x: x - 100, y }, 0.9)).toEqual([]);
+    expect(stay(places, { x: x - 100, y }, 0.2)).toEqual(["play"]);
+  });
+});
+
+describe("solid places", () => {
+  it.each([
+    ["phone", PHONE],
+    ["desktop", SIZE],
+  ])("leaves everything closed when the page opens: %s", (_, size) => {
+    const random = () => 0.4;
+    const [hero] = newGame({ ...size, sprites: 6, random }).bodies;
+    const places = newPlaces();
+    stay(places, hero, 1, { size });
+    expect(places).toEqual(newPlaces());
+  });
+
+  it.each([
+    ["phone", PHONE],
+    ["desktop", SIZE],
+  ])("keeps a full house on screen and off the picnic: %s", (_, size) => {
+    const random = () => 0.4;
+    const world = newGame({ ...size, sprites: 50, random });
+    const places = newPlaces();
+    const hero = picnicArea(size, 0);
+    for (let i = 0; i < 600; i++) {
+      updatePlaces(places, size, { hero, steering: true }, FRAME);
+      world.solids = solidPlaces(places, size);
+      step(world, i === 100 ? [{ type: "shuffle", angle: 1 }] : []);
+    }
+    const { x, y, width, height } = picnicArea(size, 1);
+    for (const body of world.bodies.slice(1)) {
+      expect(body.x).toBeGreaterThanOrEqual(body.radius);
+      expect(body.x).toBeLessThanOrEqual(size.width - body.radius);
+      expect(body.y).toBeGreaterThanOrEqual(body.radius);
+      expect(body.y).toBeLessThanOrEqual(size.height - body.radius);
+      // allowing for a bit of squashing in the crush
+      const covers =
+        Math.abs(body.x - x) < width / 2 && body.y > y - height / 2;
+      expect(covers).toBe(false);
+    }
+  });
+});
