@@ -68,12 +68,37 @@ export class PhysicsSprite extends Sprite {
     }
   }
 
-  collidedWithWallX(screen: Rectangle) {
-    return this.x < this.radius || this.x > screen.width - this.radius;
-  }
+  /**
+   * Keeps the sprite on screen, sending it back inwards from any wall it hits.
+   * @returns whether a wall was hit
+   */
+  bounceOffWalls(screen: Rectangle) {
+    const { radius, velocity } = this;
+    const right = screen.width - radius;
+    const bottom = screen.height - radius;
+    let hit = false;
 
-  collidedWithWallY(screen: Rectangle) {
-    return this.y < this.radius || this.y > screen.height - this.radius;
+    if (this.x < radius) {
+      this.x = radius;
+      velocity.x = Math.abs(velocity.x);
+      hit = true;
+    } else if (this.x > right) {
+      this.x = Math.max(right, radius);
+      velocity.x = -Math.abs(velocity.x);
+      hit = true;
+    }
+
+    if (this.y < radius) {
+      this.y = radius;
+      velocity.y = Math.abs(velocity.y);
+      hit = true;
+    } else if (this.y > bottom) {
+      this.y = Math.max(bottom, radius);
+      velocity.y = -Math.abs(velocity.y);
+      hit = true;
+    }
+
+    return hit;
   }
 
   getClicksLeftBeforeMouseFreed() {
