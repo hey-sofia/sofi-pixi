@@ -17,18 +17,21 @@ const collisionDetected = (a: PhysicsSprite, b: PhysicsSprite) => {
   return distance(a.position, b.position) < a.radius + b.radius;
 };
 
+/**
+ * Returns the push resulting from `a` hitting `b`, or `null` if they are not
+ * moving towards each other (in which case velocities should be left alone).
+ */
 const collisionResponse = (
   a: PhysicsSprite,
   b: PhysicsSprite,
   impulsePower?: number,
 ) => {
-  if (!a || !b) {
-    return new Point(0);
-  }
+  if (!a || !b) return null;
+
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const distanceRaw = Math.sqrt(dx * dx + dy * dy);
-  if (distanceRaw === 0) return new Point(0, 0);
+  if (distanceRaw === 0) return null;
 
   const dPoint = new Point(dx, dy);
   const distanceNormalised = new Point(
@@ -45,10 +48,10 @@ const collisionResponse = (
   const speed =
     relativeVelocity.x * distanceNormalised.x +
     relativeVelocity.y * distanceNormalised.y;
-  const power = impulsePower ?? IMPULSE_POWER;
+  if (speed <= 0) return null;
 
-  const applyImpulse = speed > 0;
-  const impulse = applyImpulse ? (power * speed) / (a.mass + b.mass) : 1;
+  const power = impulsePower ?? IMPULSE_POWER;
+  const impulse = (power * speed) / (a.mass + b.mass);
 
   return new Point(
     impulse * distanceNormalised.x,
@@ -56,4 +59,17 @@ const collisionResponse = (
   );
 };
 
-export { collisionDetected, collisionResponse };
+/** Moves `a` directly away from `b` until they no longer overlap */
+const separate = (a: PhysicsSprite, b: PhysicsSprite) => {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  const gap = Math.hypot(dx, dy);
+  const overlap = a.radius + b.radius - gap;
+  if (overlap <= 0) return;
+
+  // if perfectly stacked any direction will do
+  a.x += (gap === 0 ? 1 : dx / gap) * overlap;
+  a.y += (gap === 0 ? 0 : dy / gap) * overlap;
+};
+
+export { collisionDetected, collisionResponse, separate };

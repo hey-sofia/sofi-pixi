@@ -22,6 +22,7 @@ export class UIButton extends LayoutContainer {
 
   private fromFill = new Color(this.idleFill);
   private toFill = new Color(this.idleFill);
+  private currentFill = new Color(this.idleFill);
 
   private elapsed = 0;
   private isAnimating = false;
@@ -39,7 +40,7 @@ export class UIButton extends LayoutContainer {
     this.addChild(this.uiLabel);
 
     this.setEventHandlers();
-    ticker.add((t) => this.animate(t.deltaTime, t.FPS), this);
+    ticker.add((t) => this.animate(t.deltaMS / 1000), this);
   }
 
   private setEventHandlers() {
@@ -47,21 +48,21 @@ export class UIButton extends LayoutContainer {
     this.on("pointerout", this.onPointerOut);
   }
 
-  private animate(delta: number, fps: number) {
+  private animate(deltaSeconds: number) {
     if (!this.isAnimating) return;
 
-    this.elapsed += delta / fps;
+    this.elapsed += deltaSeconds;
     const t = Math.min(this.elapsed / this.animationSpeed, 1);
 
-    const newFill = tweenColor(this.fromFill, this.toFill, t);
+    this.currentFill = tweenColor(this.fromFill, this.toFill, t);
 
-    this.updateBackground(newFill);
+    this.updateBackground(this.currentFill);
 
     if (t >= 1) this.isAnimating = false;
   }
 
   private startAnimation(targetHex: number) {
-    this.fromFill = new Color(this.toFill);
+    this.fromFill = this.currentFill;
     this.toFill = new Color(targetHex);
 
     this.elapsed = 0;

@@ -35,6 +35,8 @@ body {
 }
 
 #app {
+  /* stop the browser scrolling when a drag starts on the header */
+  touch-action: none;
   width: 100%;
   height: 100%;
   overflow: hidden;
