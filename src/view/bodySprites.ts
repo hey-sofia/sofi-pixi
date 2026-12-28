@@ -3,9 +3,18 @@ import type { Warmth } from "../game/campfire";
 import { TICKS_PER_SECOND } from "../sim/step";
 import type { Body, World } from "../sim/world";
 import { tweenColor } from "../types/ui/colors";
+import { Mood } from "./mood";
+import type { Face } from "./mood";
 import { Pose } from "./pose";
 
-type Poses = { idle: Texture; fast: Texture };
+type Poses = {
+  idle: Texture;
+  fast: Texture;
+  /** Two drawings for anything that's animated */
+  faces: Partial<Record<Face, Texture[]>>;
+};
+/** The dog has stopped once they're slower than this, per tick */
+const STOPPED = 0.5;
 export type CharacterTextures = {
   logo: Poses;
   lilFella: Poses & { cold: Texture; rosy: Texture };
@@ -22,6 +31,8 @@ type DrawOptions = {
   seconds?: number;
   /** How warm each fella is by id, if that matters */
   warmths?: ReadonlyMap<string, Warmth>;
+  /** Ids of everyone who's just been knocked into */
+  bumped?: ReadonlySet<string>;
   /** Ids of everyone who's about to be sent home */
   worried?: ReadonlySet<string>;
   /** Shrinks the hero, so that they don't cover up what's underneath */
@@ -29,7 +40,7 @@ type DrawOptions = {
   /** Shrinks everyone else, as they come and go */
   friendSize?: number;
 };
-type Drawn = { sprite: Sprite; pose: Pose; stars?: Container };
+type Drawn = { sprite: Sprite; pose: Pose; mood: Mood; stars?: Container };
 
 /** Three stars that circle a knocked fella, in world units */
 function drawStars() {
@@ -68,6 +79,7 @@ export class BodySprites {
     {
       seconds = 0,
       warmths,
+      bumped,
       worried,
       heroSize = 1,
       friendSize = 1,
@@ -78,7 +90,20 @@ export class BodySprites {
     for (const body of bodies) {
       gone.delete(body.id);
       const drawn = this.drawn.get(body.id) ?? this.add(body);
-      drawn.pose.update(body, seconds * TICKS_PER_SECOND);
+      const { pose, mood } = drawn;
+      pose.update(body, seconds * TICKS_PER_SECOND);
+      const isHero = body.role === "hero";
+      mood.update(
+        {
+          speed: pose.speed,
+          // friends are always drifting about, so that doesn't keep them busy
+          busy: isHero ? pose.speed > STOPPED : pose.fast,
+          bumped: !isHero && !!bumped?.has(body.id),
+          // nobody nods off during a game
+          sleepy: !warmths,
+        },
+        seconds,
+      );
       this.place(drawn, body, scale);
       if (body.character === "lilFella") {
         this.dressFella(drawn, body, scale, warmths?.get(body.id));
@@ -89,8 +114,6 @@ export class BodySprites {
       drawn.stars?.scale.set(scale * size);
       if (worried?.has(body.id) && !this.still.matches) {
         drawn.sprite.rotation = Math.sin(this.time * 24) * 0.14;
-      } else if (body.character === "logo") {
-        drawn.sprite.rotation = 0;
       }
     }
     for (const id of gone) {
@@ -102,16 +125,29 @@ export class BodySprites {
   }
 
   private place(drawn: Drawn, body: Body, scale: number) {
-    const { sprite, pose } = drawn;
-    const { idle, fast } = this.textures[body.character];
-    sprite.texture = pose.fast ? fast : idle;
+    const { sprite, pose, mood } = drawn;
+    const { idle, fast, faces } = this.textures[body.character];
+    const drawings = mood.face && faces[mood.face];
+    const frame = this.still.matches ? 0 : mood.frame(drawings?.length ?? 1);
+    sprite.texture = drawings?.[frame] ?? (pose.fast ? fast : idle);
+    sprite.rotation = 0;
     sprite.position.set(body.x * scale, body.y * scale);
     sprite.setSize(body.radius * 2 * scale);
 
-    if (body.character === "logo") {
-      // the dog is drawn facing left
+    const flying = mood.face === "supersonic" && body.role === "enemy";
+    if (body.character === "logo" || flying) {
+      // everyone is drawn facing left
       const width = Math.abs(sprite.scale.x);
-      sprite.scale.x = pose.facingRight ? -width : width;
+      // the Zs would be back to front if they slept facing right
+      const flipped = pose.facingRight && mood.face !== "asleep";
+      sprite.scale.x = flipped ? -width : width;
+    }
+    // points the way they're going, without ever being upside down
+    if (flying) {
+      const { heading } = pose;
+      sprite.rotation = pose.facingRight
+        ? Math.asin(Math.sin(heading))
+        : -Math.asin(Math.sin(heading));
     }
   }
 
@@ -121,12 +157,15 @@ export class BodySprites {
     scale: number,
     warm?: Warmth,
   ) {
-    const { sprite, pose } = drawn;
+    const { sprite, pose, mood } = drawn;
     sprite.tint = warm ? tintFor(warm) : tint;
     const moving = !this.still.matches;
-    sprite.rotation = pose.fast && moving ? Math.sin(this.time * 16) * 0.3 : 0;
+    // these are clearer without the usual wobble and stars
+    const dazed =
+      pose.fast && mood.face !== "supersonic" && mood.face !== "startled";
+    if (dazed && moving) sprite.rotation = Math.sin(this.time * 16) * 0.3;
 
-    if (warm && !pose.fast) {
+    if (warm && !pose.fast && mood.face !== "supersonic") {
       const { rosy, cold } = this.textures.lilFella;
       sprite.texture = warm.rosy ? rosy : cold;
       const size = radius * 2 * scale;
@@ -137,11 +176,11 @@ export class BodySprites {
       }
     }
 
-    if (pose.fast && !drawn.stars) {
+    if (dazed && !drawn.stars) {
       drawn.stars = this.stage.addChild(drawStars());
     }
     if (!drawn.stars) return;
-    drawn.stars.visible = pose.fast;
+    drawn.stars.visible = dazed;
     drawn.stars.position.copyFrom(sprite.position);
     drawn.stars.scale.set(scale);
     drawn.stars.rotation = moving ? -this.time * 4 : 0;
@@ -156,7 +195,8 @@ export class BodySprites {
       eventMode: role === "hero" ? "static" : "none",
       cursor: "none",
     });
-    const drawn: Drawn = { sprite, pose: new Pose() };
+    const mood = new Mood(character, Math.random);
+    const drawn: Drawn = { sprite, pose: new Pose(), mood };
     this.drawn.set(id, drawn);
     this.stage.addChild(sprite);
     return drawn;
