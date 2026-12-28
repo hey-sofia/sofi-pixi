@@ -46,7 +46,8 @@ const HABITS: Record<CharacterId, Habits> = {
     bedtime: [14, 14],
     drowsy: [{ face: "yawn", seconds: 1.8 }],
     woken: [{ face: "startled", seconds: 0.8 }],
-    supersonic: 50,
+    // a brisk swipe manages this, but a gentle push doesn't
+    supersonic: 30,
   },
   logo: {
     settling: [
@@ -66,6 +67,8 @@ const HABITS: Record<CharacterId, Habits> = {
 const SUPERSONIC_AFTER = 0.05;
 /** Kept up for a moment, as it'd be over too quickly to see */
 const SUPERSONIC_FOR = 0.3;
+/** How long a sleeper who's sent flying is startled for first */
+const SURPRISE = 0.25;
 
 /** How long each drawing is shown for, for anything with two of them */
 const FRAME_SECONDS: Partial<Record<Face, number>> = {
@@ -128,6 +131,11 @@ export class Mood {
     this.elapsed += seconds;
     this.race(speed, seconds);
     this.act();
+    // being that fast is more of a surprise than being woken up
+    const startled = this.acts.length > 0 && this.acts[0].face === "startled";
+    if (startled && this.supersonicFor > 0 && this.elapsed >= SURPRISE) {
+      this.start([]);
+    }
 
     if (busy || bumped) {
       this.disturb(bumped);

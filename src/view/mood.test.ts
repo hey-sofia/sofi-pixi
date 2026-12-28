@@ -71,7 +71,7 @@ describe("supersonic", () => {
     "is only for the fastest: %s",
     (id) => {
       const mood = moodOf(id);
-      expect(watch(mood, 0.5, { ...MOVING, speed: 45 })).toEqual([null]);
+      expect(watch(mood, 0.5, { ...MOVING, speed: 25 })).toEqual([null]);
       expect(watch(mood, 0.5, { ...MOVING, speed: 80 })).toEqual([
         null,
         "supersonic",
@@ -81,6 +81,16 @@ describe("supersonic", () => {
       expect(watch(mood, 0.2, MOVING)).toEqual(["supersonic", null]);
     },
   );
+
+  it("takes over from being startled, after a moment", () => {
+    const mood = moodOf("lilFella");
+    watch(mood, 60);
+    watch(mood, FRAME, BUMP);
+    const flying = { ...MOVING, speed: 60 };
+    expect(watch(mood, 0.2, flying)).toEqual(["startled"]);
+    expect(watch(mood, 0.3, flying)).toEqual(["startled", "supersonic"]);
+    expect(watch(mood, 1, MOVING)).toEqual(["supersonic", null]);
+  });
 
   it("isn't for a single jump, like tapping to move", () => {
     const mood = moodOf("logo");
