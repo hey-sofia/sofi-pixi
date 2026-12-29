@@ -54,6 +54,8 @@ export type World = {
   bodies: Body[];
   slush?: Slush;
   solids?: Solid[];
+  /** Which way is downhill, from 0 to 1 long. Flat if there isn't one. */
+  slope?: Vec;
   /** Number of the next enemy, so that ids are never reused */
   nextEnemy: number;
 };
@@ -63,6 +65,8 @@ export type Command =
   | { type: "follow"; id: string; target: Vec }
   | { type: "release"; id: string }
   | { type: "resize"; width: number; height: number }
+  /** Tips the world, or puts it flat again */
+  | { type: "tilt"; slope: Vec | null }
   | {
       type: "spawn";
       character: CharacterId;

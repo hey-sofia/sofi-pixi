@@ -14,10 +14,11 @@ import {
   solidPlaces,
   updatePlaces,
 } from "./places";
-import type { Action, HeldId, Places } from "./places";
+import type { Action, HeldId, Places, Size } from "./places";
 
 const SIZE = { width: 1280, height: 800 };
 const PHONE = { width: 645, height: 1395 };
+const LANDSCAPE = { width: 1395, height: 645 };
 const FAR = { x: 300, y: 300 };
 const FRAME = 1 / 60;
 
@@ -138,6 +139,12 @@ describe("picnic", () => {
     expect(picnicArea(touch, 1).y).toBe(picnicArea(PHONE, 1).y - 100);
   });
 
+  it("only has tilt on something that can be tipped", () => {
+    const ids = (size: Size) => choicesOn("main", size).map(({ id }) => id);
+    expect(ids(PHONE)).not.toContain("tilt");
+    expect(ids({ ...PHONE, canTilt: true })).toContain("tilt");
+  });
+
   it("closes when the hero is let go, and remembers the colour", () => {
     const places = visitPicnic();
     places.tint = COLOURS[2].tint;
@@ -150,6 +157,8 @@ describe("picnic", () => {
   it.each([
     ["phone", PHONE],
     ["desktop", SIZE],
+    ["phone with tilt", { ...PHONE, canTilt: true }],
+    ["phone with tilt, on its side", { ...LANDSCAPE, canTilt: true }],
   ])("fits every choice on the blanket without overlaps: %s", (_, size) => {
     const { x, y, width, height } = picnicArea(size, 1);
     expect(width).toBeLessThanOrEqual(size.width - 20);
@@ -183,6 +192,30 @@ describe("campfire", () => {
 });
 
 describe("solid places", () => {
+  it.each([
+    [6, { x: 0, y: 1 }],
+    [6, { x: 1, y: -1 }],
+    [50, { x: 0, y: 1 }],
+    [50, { x: -1, y: 0 }],
+  ])("lets %i settle down in a pile, sliding towards %o", (sprites, way) => {
+    const world = newGame({ ...PHONE, sprites, random: () => 0.4 });
+    world.solids = solidPlaces(newPlaces(), PHONE);
+    const long = Math.hypot(way.x, way.y);
+    const slope = { x: way.x / long, y: way.y / long };
+    step(world, [{ type: "tilt", slope }], 900);
+
+    const before = world.bodies.map(({ x, y }) => ({ x, y }));
+    step(world, [], 30);
+    world.bodies.slice(1).forEach(({ x, y }, i) => {
+      const from = before[i + 1];
+      expect(Math.hypot(x - from.x, y - from.y)).toBeLessThan(6);
+      expect(x).toBeGreaterThanOrEqual(50);
+      expect(x).toBeLessThanOrEqual(PHONE.width - 50);
+      expect(y).toBeGreaterThanOrEqual(50);
+      expect(y).toBeLessThanOrEqual(PHONE.height - 50);
+    });
+  });
+
   it.each([
     ["phone", PHONE],
     ["desktop", SIZE],

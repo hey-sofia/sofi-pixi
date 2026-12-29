@@ -9,6 +9,8 @@ type Actions = {
   shockwave: () => void;
   shuffle: () => void;
   toggleHero: () => void;
+  /** Only on something that can be tipped */
+  toggleTilt?: () => void;
   sendNewest: () => void;
   sendEveryone: () => void;
   play: () => void;
@@ -48,6 +50,7 @@ const HTML = `
       <button type="button" data-action="shockwave">Shockwave</button>
       <button type="button" data-action="shuffle">Shuffle</button>
     </div>
+    <button type="button" data-action="tilt" hidden></button>
     <button type="button" data-action="hero"></button>
     <button type="button" data-action="newest">Send newest home</button>
     <button type="button" data-action="everyone">Send everyone home</button>
@@ -86,6 +89,7 @@ export class Menu {
     this.choose("character", "lilFella");
     this.choose("colour", `${CHARACTERS.lilFella.tint}`);
     this.showAttachment("attached");
+    this.showTilt(false);
 
     const onClick = (name: string, action: () => void) =>
       this.action(name).addEventListener("click", action);
@@ -95,6 +99,10 @@ export class Menu {
     });
     onClick("shockwave", actions.shockwave);
     onClick("shuffle", actions.shuffle);
+    if (actions.toggleTilt) {
+      this.action("tilt").hidden = false;
+      onClick("tilt", actions.toggleTilt);
+    }
     onClick("hero", actions.toggleHero);
     onClick("newest", actions.sendNewest);
     onClick("everyone", actions.sendEveryone);
@@ -131,6 +139,10 @@ export class Menu {
   showAttachment(attachment: Attachment) {
     this.action("hero").textContent =
       attachment === "free" ? "Pick up the dog" : "Let go of the dog";
+  }
+
+  showTilt(isOn: boolean) {
+    this.action("tilt").textContent = isOn ? "Turn off tilt" : "Turn on tilt";
   }
 
   /** Adds a sprite with the chosen look */

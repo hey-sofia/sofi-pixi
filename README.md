@@ -27,6 +27,8 @@ The menu is part of the world: bring the dog over to something, and hold them th
 
 Your friends in the sandbox and your best times are saved in your own browser, and nowhere else. Send everyone home to start the next visit afresh.
 
+On a phone or tablet, pick Tilt at the picnic and then tip the screen to slide everyone about. However you're holding it at the time counts as level.
+
 There's an ordinary menu for screen readers and keyboards too. Press Tab or M to get to it.
 
 Key:
@@ -49,7 +51,7 @@ Key:
 - Alternative modes of interaction
   - ~~Buttons to trigger different effects~~
   - ~~Keyboard input~~
-  - Handling for custom events e.g. gyro, accelerometer, and anything else that isn't too invasive to listen for.
+  - ~~Tilting~~, and handling for other custom events e.g. shaking, and anything else that isn't too invasive to listen for.
 - Persistency
   - ~~Local storage~~, with view to move to something more robust when required for other things like...
 - Real-time multiplayer

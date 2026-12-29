@@ -53,17 +53,18 @@ export const loadTextures = async (): Promise<CharacterTextures> => {
 
 /** Everything in the world other than the characters */
 export async function loadSceneTextures() {
-  const [slush, glow, picnic, shockwave, shuffle, home, back] =
+  const [slush, glow, picnic, shockwave, shuffle, tilt, home, back] =
     await Promise.all([
       load(Textures.SLUSH),
       load(Textures.GLOW),
       load(Textures.PICNIC),
       load(Textures.SHOCKWAVE),
       load(Textures.SHUFFLE),
+      load(Textures.TILT),
       load(Textures.HOME),
       load(Textures.BACK),
     ]);
   const flames = await Promise.all(FLAMES.map(load));
-  return { slush, glow, picnic, shockwave, shuffle, home, back, flames };
+  return { slush, glow, picnic, shockwave, shuffle, tilt, home, back, flames };
 }
 export type SceneTextures = Awaited<ReturnType<typeof loadSceneTextures>>;

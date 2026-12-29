@@ -10,6 +10,7 @@ export const Textures = {
   PICNIC: "picnic.svg",
   SHOCKWAVE: "shockwave.svg",
   SHUFFLE: "shuffle.svg",
+  TILT: "tilt.svg",
   HOME: "home.svg",
   BACK: "back.svg",
 };

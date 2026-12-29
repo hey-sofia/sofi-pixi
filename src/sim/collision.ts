@@ -54,9 +54,15 @@ export function separate(a: Body, b: Body, share = 1) {
 
 /**
  * Keeps a body on screen, sending it back inwards from any wall it hits.
+ * @param bounce Fraction of speed kept
  * @returns whether a wall was hit
  */
-export function bounceOffWalls(body: Body, width: number, height: number) {
+export function bounceOffWalls(
+  body: Body,
+  width: number,
+  height: number,
+  bounce = 1,
+) {
   const { radius } = body;
   const right = width - radius;
   const bottom = height - radius;
@@ -64,21 +70,21 @@ export function bounceOffWalls(body: Body, width: number, height: number) {
 
   if (body.x < radius) {
     body.x = radius;
-    body.vx = Math.abs(body.vx);
+    body.vx = Math.abs(body.vx) * bounce;
     hit = true;
   } else if (body.x > right) {
     body.x = Math.max(right, radius);
-    body.vx = -Math.abs(body.vx);
+    body.vx = -Math.abs(body.vx) * bounce;
     hit = true;
   }
 
   if (body.y < radius) {
     body.y = radius;
-    body.vy = Math.abs(body.vy);
+    body.vy = Math.abs(body.vy) * bounce;
     hit = true;
   } else if (body.y > bottom) {
     body.y = Math.max(bottom, radius);
-    body.vy = -Math.abs(body.vy);
+    body.vy = -Math.abs(body.vy) * bounce;
     hit = true;
   }
 

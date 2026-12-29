@@ -1,0 +1,57 @@
+.tilt-prompt {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  translate: -50% 0;
+  box-sizing: border-box;
+  width: min(320px, calc(100% - 40px));
+  padding: 20px;
+  border-radius: 20px;
+  background-color: #f7faff;
+  color: #202a52;
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  text-align: center;
+}
+.tilt-prompt[hidden],
+.tilt-prompt button[hidden] {
+  display: none;
+}
+.tilt-prompt h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.tilt-prompt p {
+  margin: 8px 0 16px;
+  background: none;
+  font-style: normal;
+  line-height: 1.4;
+}
+.tilt-prompt button {
+  min-height: 44px;
+  margin: 0 4px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 16px;
+  background-color: #546ac1;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+.tilt-prompt [data-action="no"] {
+  background-color: #dfe5f7;
+  color: inherit;
+}
+.tilt-prompt :focus-visible {
+  outline: 3px solid #202a52;
+  outline-offset: 2px;
+}
+/* clear of the picnic on a phone held sideways */
+@media (height < 480px) {
+  .tilt-prompt {
+    top: 16px;
+  }
+}

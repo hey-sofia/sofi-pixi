@@ -33,6 +33,8 @@ type DrawOptions = {
   warmths?: ReadonlyMap<string, Warmth>;
   /** Ids of everyone who's just been knocked into */
   bumped?: ReadonlySet<string>;
+  /** Whether everyone's on a slope, which keeps them awake */
+  sloping?: boolean;
   /** Ids of everyone who's about to be sent home */
   worried?: ReadonlySet<string>;
   /** Shrinks the hero, so that they don't cover up what's underneath */
@@ -80,6 +82,7 @@ export class BodySprites {
       seconds = 0,
       warmths,
       bumped,
+      sloping = false,
       worried,
       heroSize = 1,
       friendSize = 1,
@@ -98,7 +101,7 @@ export class BodySprites {
           speed: pose.speed,
           // friends are always drifting about, so that doesn't keep them busy
           busy: isHero ? pose.speed > STOPPED : pose.fast,
-          bumped: !isHero && !!bumped?.has(body.id),
+          bumped: !isHero && (sloping || !!bumped?.has(body.id)),
           // nobody nods off during a game
           sleepy: !warmths,
         },
