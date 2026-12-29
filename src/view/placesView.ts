@@ -260,6 +260,12 @@ export class PlacesView extends Container {
         };
       case "shuffle":
         return { name: "Shuffle", texture: art.shuffle, tint: 0xa9e5c3 };
+      case "tilt":
+        return {
+          name: places.tilting ? "Stop tilt" : "Tilt",
+          texture: art.tilt,
+          tint: 0xa5d8f3,
+        };
       case "letGo":
         return { name: "Let go", texture: characters.logo.fast, tint: LILAC };
       case "sendHome":

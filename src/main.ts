@@ -21,6 +21,7 @@ import { roomySpot } from "./game/roomySpot";
 import { readBests, readFriends } from "./game/saves";
 import { addHeroControls } from "./input/heroControls";
 import { addKeyboard } from "./input/keyboard";
+import { Tilt } from "./input/tilt";
 import { LocalSession } from "./session/localSession";
 import { RADIUS } from "./sim/commands";
 import type { Body, CharacterId } from "./sim/world";
@@ -28,6 +29,7 @@ import { loadFontFamily } from "./types/ui/text/info";
 import { CampfireHud } from "./ui/campfireHud";
 import { Hints } from "./ui/hints";
 import { Menu } from "./ui/menu";
+import { TiltPrompt } from "./ui/tiltPrompt";
 import { initAssets, loadSceneTextures, loadTextures } from "./utils/assets";
 import { forget, load, save } from "./utils/storage";
 import { BodySprites } from "./view/bodySprites";
@@ -91,6 +93,8 @@ async function startGame() {
   const session = new LocalSession(world);
   const hero = world.bodies.find(({ role }) => role === "hero")!;
   const places = newPlaces();
+  const tilt = new Tilt();
+  const canTilt = isMobile.any && Tilt.isSupported;
 
   const campfireView = new CampfireView(scenery);
   const placesView = new PlacesView(scenery, textures, fontFamily);
@@ -120,6 +124,7 @@ async function startGame() {
     width: world.width,
     height: world.height,
     lift: heroControls.isTouch() ? FINGER_ROOM / fit.scale : 0,
+    canTilt,
   });
 
   const heroControls = addHeroControls({
@@ -189,11 +194,32 @@ async function startGame() {
     });
   };
 
+  const showTilt = () => {
+    places.tilting = tilt.isOn;
+    menu.showTilt(tilt.isOn);
+  };
+  const startTilt = async (tapped: boolean) => {
+    const result = await tilt.start();
+    showTilt();
+    if (result === "on" || game) return;
+    if (result !== "needsTap") tiltPrompt.explain(result);
+    else if (tapped) tiltPrompt.explain("denied");
+    else tiltPrompt.ask();
+  };
+  const tiltPrompt = new TiltPrompt(page, () => void startTilt(true));
+  const toggleTilt = () => {
+    if (tilt.isOn) {
+      tilt.stop();
+      showTilt();
+    } else void startTilt(false);
+  };
+
   const actions: Record<Action, () => void> = {
     lilFella: () => addFromPicnic("lilFella"),
     logo: () => addFromPicnic("logo"),
     shockwave,
     shuffle,
+    tilt: toggleTilt,
     letGo: () => heroControls.free(),
     newest: sendNewest,
     everyone: sendEveryone,
@@ -210,6 +236,7 @@ async function startGame() {
     shockwave,
     shuffle,
     toggleHero: heroControls.toggle,
+    toggleTilt: canTilt ? toggleTilt : undefined,
     sendNewest,
     sendEveryone,
     play: inSandbox(actions.play),
@@ -227,6 +254,7 @@ async function startGame() {
       delete world.slush;
       world.bodies = [hero, ...sandboxFriends];
       hud.hide();
+      tilt.relevel();
       showMode();
     },
   });
@@ -243,6 +271,9 @@ async function startGame() {
     freezing = false;
     closePlaces(places);
     delete world.solids;
+    // it'd be too easy with everyone sliding to the fire
+    session.send({ type: "tilt", slope: null });
+    tiltPrompt.hide();
     sandboxFriends = friends();
     game = newCampfire(world, Math.random);
     win = null;
@@ -278,6 +309,7 @@ async function startGame() {
 
   function updateSandbox(seconds: number) {
     world.solids = solidPlaces(places, sandboxSize());
+    session.send({ type: "tilt", slope: tilt.slope() });
     menu.showCount(world.bodies.length);
     if (freeze > 0) {
       const change = still.matches ? 1 : seconds / FREEZE_SECONDS;
@@ -370,6 +402,7 @@ async function startGame() {
       seconds,
       warmths: game?.fellas,
       bumped,
+      sloping: !!world.slope && Math.hypot(world.slope.x, world.slope.y) > 0,
       worried: worried(),
       heroSize,
       friendSize,

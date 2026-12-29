@@ -72,3 +72,33 @@ describe("enemies hitting each other", () => {
     expect([a.motion.kind, b.motion.kind]).toEqual(["free", "free"]);
   });
 });
+
+describe("a tilted world", () => {
+  const downhill = { type: "tilt", slope: { x: 1, y: 0 } } as const;
+
+  it("slides everyone downhill, apart from a hero who's being held", () => {
+    const held = { x: 300, y: 200 };
+    const hero = enemy("hero", {
+      role: "hero",
+      ...held,
+      motion: { kind: "following", target: held },
+    });
+    const floating = enemy("a", { x: 300, motion: { kind: "floating" } });
+    const world = worldOf(hero, floating);
+    step(world, [downhill], 60);
+    expect(floating.x).toBeGreaterThan(600);
+    expect(hero).toMatchObject(held);
+
+    step(world, [{ type: "release", id: "hero" }], 60);
+    expect(hero.x).toBeGreaterThan(600);
+  });
+
+  it("lets them come to a stop once it's flat again", () => {
+    const a = enemy("a", { x: 300 });
+    const world = worldOf(a);
+    step(world, [downhill], 30);
+    step(world, [{ type: "tilt", slope: null }], 900);
+    expect(world.slope).toBeUndefined();
+    expect(Math.hypot(a.vx, a.vy)).toBeLessThan(0.1);
+  });
+});

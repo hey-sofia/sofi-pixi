@@ -17,6 +17,7 @@ export const HOLDS = {
   logo: 0.5,
   shockwave: 0.5,
   shuffle: 0.5,
+  tilt: 0.5,
   letGo: 1,
   play: 1,
   newest: 1.5,
@@ -36,6 +37,8 @@ export type Size = {
   height: number;
   /** Room to leave below the open picnic, for a finger to go underneath it */
   lift?: number;
+  /** Whether it's on something that can be tipped */
+  canTilt?: boolean;
 };
 
 type Place = {
@@ -59,6 +62,8 @@ export type Places = {
   blocked: { id: HeldId | null; at: Vec; untilLeft: boolean } | null;
   /** Whether the hero has been to the picnic, and so needs no more hints */
   visited: boolean;
+  /** Whether tipping the screen slides everyone about */
+  tilting: boolean;
 };
 
 /** Seconds that each place takes to open, or close */
@@ -76,6 +81,9 @@ const DRAIN = 2;
 /** Gap between the picnic and the bottom of the screen */
 const MARGIN = 18;
 const SLOTS = 5;
+/** Height of the blanket, and of any more rows of choices on it */
+const HEIGHT = 186;
+const ROW = 140;
 const MAX_SLOT = 135;
 
 const PAGES: Record<Page, [HeldId, number][]> = {
@@ -108,26 +116,42 @@ export const newPlaces = (): Places => ({
   held: {},
   blocked: null,
   visited: false,
+  tilting: false,
 });
 
 /** Closes everything, but remembers what the player has picked */
 export function closePlaces(places: Places) {
-  const { tint, visited } = places;
-  Object.assign(places, newPlaces(), { tint, visited });
+  const { tint, visited, tilting } = places;
+  Object.assign(places, newPlaces(), { tint, visited, tilting });
 }
 
 const mix = (from: number, to: number, t: number) => from + (to - from) * t;
 /** Slows down towards the end */
 const ease = (t: number) => 1 - (1 - t) ** 3;
 
-const slotWidth = ({ width }: Size) =>
-  Math.min(MAX_SLOT, (width - 40) / (SLOTS + 0.3));
+/** The main page when there's tilt as well, in one row or split into two */
+const WITH_TILT: HeldId[] = [
+  "add",
+  "shockwave",
+  "shuffle",
+  "tilt",
+  "letGo",
+  "sendHome",
+];
+const fitsInOneRow = ({ width }: Size) =>
+  width - 40 >= MAX_SLOT * (WITH_TILT.length + 0.3);
+const slotsOn = (size: Size) =>
+  size.canTilt && fitsInOneRow(size) ? WITH_TILT.length : SLOTS;
+const isTall = (size: Size) => !!size.canTilt && !fitsInOneRow(size);
+
+const slotWidth = (size: Size) =>
+  Math.min(MAX_SLOT, (size.width - 40) / (slotsOn(size) + 0.3));
 
 /** The blanket, measured from its middle */
 export function picnicArea(size: Size, openness: number) {
   const t = ease(openness);
-  const width = mix(260, slotWidth(size) * (SLOTS + 0.3), t);
-  const height = 186;
+  const width = mix(260, slotWidth(size) * (slotsOn(size) + 0.3), t);
+  const height = HEIGHT + (isTall(size) ? ROW * t : 0);
   return {
     x: size.width / 2,
     y: size.height - MARGIN - (size.lift ?? 0) * t - height / 2,
@@ -158,8 +182,20 @@ export function choicesOn(page: Page, size: Size): Choice[] {
   const slot = slotWidth(size);
   const { x, y, height } = picnicArea(size, 1);
   const at = (i: number) => x + (i - (SLOTS - 1) / 2) * slot;
-  const top = y - height / 2;
   const radius = Math.min(46, slot * 0.4);
+  if (page === "main" && size.canTilt) {
+    const columns = isTall(size) ? WITH_TILT.length / 2 : WITH_TILT.length;
+    const gap = (slot * slotsOn(size)) / columns;
+    return WITH_TILT.map((id, i) => ({
+      id,
+      x: x + ((i % columns) - (columns - 1) / 2) * gap,
+      y: y - height / 2 + 74 + Math.floor(i / columns) * ROW,
+      radius,
+    }));
+  }
+
+  // a single row goes across the middle of a tall blanket
+  const top = y - HEIGHT / 2;
   const choices: Choice[] = PAGES[page].map(([id, i]) => ({
     id,
     x: at(i),

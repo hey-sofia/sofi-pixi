@@ -7,7 +7,15 @@ import {
 } from "./collision";
 import { shockwave, shuffle, spawn } from "./commands";
 import { MAX_ENEMY_SPEED, speedOf } from "./world";
-import type { Body, Command, GameEvent, Slush, Solid, World } from "./world";
+import type {
+  Body,
+  Command,
+  GameEvent,
+  Slush,
+  Solid,
+  Vec,
+  World,
+} from "./world";
 
 export const TICKS_PER_SECOND = 60;
 
@@ -19,6 +27,11 @@ const DAMPING = 0.99;
 const HERO_IMPULSE = 4.6;
 /** Strength of enemies hitting each other. 2 would lose no speed at all. */
 const ENEMY_IMPULSE = 1.9;
+/** Speed gained per tick on the steepest slope */
+const GRAVITY = 0.3;
+/** Bounces lose more on a slope, as a pile would never settle down */
+const SLOPE_IMPULSE = 1.3;
+const SLOPE_WALL_BOUNCE = 0.3;
 /** Limits how much speed the enemy keeps, and gains from the hero, in a hit */
 const ENEMY_SPEED_KEPT = 0.9;
 const HERO_SPEED_GAINED = 1.15;
@@ -52,6 +65,10 @@ function apply(world: World, command: Command) {
     case "resize":
       world.width = command.width;
       world.height = command.height;
+      return;
+    case "tilt":
+      if (command.slope) world.slope = command.slope;
+      else delete world.slope;
       return;
     case "spawn":
       return spawn(world, command);
@@ -97,17 +114,23 @@ function sliceSize({ bodies }: World) {
 
 function advance(world: World, dt: number, events: GameEvent[]) {
   const { bodies, width, height } = world;
+  const slope = isSteep(world.slope) ? world.slope : undefined;
+  const wallBounce = slope ? SLOPE_WALL_BOUNCE : 1;
   const heroes = bodies.filter(({ role }) => role === "hero");
   const enemies = bodies.filter(({ role }) => role === "enemy");
 
   if (world.slush) {
     for (const enemy of enemies) wade(enemy, world.slush, dt);
   }
-  for (const body of bodies) move(body, dt);
+  for (const body of bodies) {
+    if (slope) slide(body, slope, dt);
+    move(body, dt);
+  }
 
   for (let i = 0; i < enemies.length; i++) {
     for (let j = i + 1; j < enemies.length; j++) {
-      bump(enemies[i], enemies[j], events);
+      const power = slope ? SLOPE_IMPULSE : ENEMY_IMPULSE;
+      bump(enemies[i], enemies[j], power, events);
     }
   }
 
@@ -124,7 +147,7 @@ function advance(world: World, dt: number, events: GameEvent[]) {
     // before the walls, which have the final say on where there's room
     for (const solid of world.solids ?? []) bounceOffSolid(enemy, solid);
 
-    if (bounceOffWalls(enemy, width, height)) {
+    if (bounceOffWalls(enemy, width, height, wallBounce)) {
       enemy.motion = { kind: "free" };
       events.push({ type: "wall", id: enemy.id });
       // the wall may have pushed the enemy back into a hero
@@ -140,7 +163,7 @@ function advance(world: World, dt: number, events: GameEvent[]) {
   for (const hero of heroes) {
     // a following hero can go past the edges to reach its target
     if (hero.motion.kind === "following") continue;
-    if (bounceOffWalls(hero, width, height)) {
+    if (bounceOffWalls(hero, width, height, wallBounce)) {
       events.push({ type: "wall", id: hero.id });
     }
   }
@@ -150,6 +173,17 @@ function coreOf(slush?: Slush): Solid | null {
   if (!slush?.core) return null;
   const { x, y, core: radius } = slush;
   return { x, y, radius, halfWidth: 0, halfHeight: 0 };
+}
+
+const isSteep = (slope?: Vec): slope is Vec =>
+  slope !== undefined && (slope.x !== 0 || slope.y !== 0);
+
+/** Speeds up everyone who isn't being held on to */
+function slide(body: Body, slope: Vec, dt: number) {
+  if (body.motion.kind === "following") return;
+  body.motion = { kind: "free" };
+  body.vx += slope.x * GRAVITY * dt;
+  body.vy += slope.y * GRAVITY * dt;
 }
 
 function wade(body: Body, { x, y, radius, drag, pull }: Slush, dt: number) {
@@ -192,12 +226,12 @@ function move(body: Body, dt: number) {
 }
 
 /** Two enemies share the impact evenly, according to their masses */
-function bump(a: Body, b: Body, events: GameEvent[]) {
+function bump(a: Body, b: Body, power: number, events: GameEvent[]) {
   if (!touching(a, b)) return;
   a.motion = { kind: "free" };
   b.motion = { kind: "free" };
 
-  const push = collisionResponse(a, b, ENEMY_IMPULSE);
+  const push = collisionResponse(a, b, power);
   if (push) {
     a.vx -= push.x * b.mass;
     a.vy -= push.y * b.mass;
