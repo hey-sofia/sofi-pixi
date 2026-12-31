@@ -25,6 +25,7 @@ The menu is part of the world: bring the dog over to something, and hold them th
 
 - The picnic has everything for the sandbox, like adding friends or sending them home.
 - The campfire starts Friendly Fire, where you knock the cold lil fellas over to the fire.
+- The easel goes to Pulling faces, and has a go at drawing one itself while the dog's there.
 
 Pulling faces has a page of its own, at [/pulling-faces](https://pixi.sofia.bio/pulling-faces). You draw one line on a blank character, a tiny model that runs in your browser draws the next, and then you dress them up. It isn't made with PixiJS. `public/pulling-faces` is a copy of another project, so change it there instead.
 

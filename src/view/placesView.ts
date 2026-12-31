@@ -1,6 +1,14 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { CHARACTERS } from "../game/looks";
-import { choicesOn, HOLDS, lookOf, picnicArea } from "../game/places";
+import {
+  choicesOn,
+  easelArea,
+  easelPacked,
+  HOLDS,
+  linesDrawn,
+  lookOf,
+  picnicArea,
+} from "../game/places";
 import type { Choice, HeldId, Places, Size } from "../game/places";
 import type { Body, World } from "../sim/world";
 import { MAX_SPRITES } from "../sim/world";
@@ -47,13 +55,14 @@ type Scene = {
   heroFree: boolean;
 };
 
-/** Draws the picnic, and what can be done at it or at the campfire */
+/** Draws the picnic and the easel, and what can be done at every place */
 export class PlacesView extends Container {
   /** Goes in front of everyone, unlike the rest */
   readonly labels = new Container({ eventMode: "none" });
 
   private readonly blanket = new Graphics();
   private readonly basket: Sprite;
+  private readonly easel: Sprite;
   private readonly choices = new Container();
   private readonly colours = new Graphics();
   private readonly drawn = new Map<HeldId, Drawn>();
@@ -73,9 +82,14 @@ export class PlacesView extends Container {
       anchor: 0.5,
       tint: PEACH,
     });
+    // grows from the ground up
+    this.easel = new Sprite({
+      texture: art.easel[0],
+      anchor: { x: 0.5, y: 1 },
+    });
     this.callout = new Label(fontFamily, 26);
     this.choices.addChild(this.colours);
-    this.addChild(this.blanket, this.basket, this.choices);
+    this.addChild(this.easel, this.blanket, this.basket, this.choices);
     this.labels.addChild(this.ring, this.callout);
   }
 
@@ -83,7 +97,22 @@ export class PlacesView extends Container {
     this.scale.set(scene.scale);
     this.labels.scale.set(scene.scale);
     this.drawPicnic(scene);
+    this.drawEasel(scene);
     this.drawCallout(scene);
+  }
+
+  private drawEasel({ places, size }: Scene) {
+    const { open, openness } = places.easel;
+    const { easel: drawings } = this.art;
+    const area = easelArea(size, this.still.matches ? Number(open) : openness);
+    // the same moment that the basket's packed away
+    const left = 1 - easelPacked(places, size);
+    this.easel.visible = left > 0;
+    this.easel.position.set(area.x, area.y + area.height / 2);
+    this.easel.setSize(area.width * left, area.height * left);
+    const lines = linesDrawn(places);
+    const isFinished = this.still.matches && open;
+    this.easel.texture = drawings[isFinished ? drawings.length - 1 : lines];
   }
 
   private drawPicnic(scene: Scene) {
@@ -215,11 +244,15 @@ export class PlacesView extends Container {
       reasonAgainst(hovered, world) ??
       (danger && seconds > 0 ? `Keep holding... ${left}` : name);
     this.callout.show(text, danger ? WARNING : undefined);
-    this.callout.place(hero.x, hero.y - 84, world.width);
+    if (hovered === "pullFaces") {
+      // above the face, so that it can be seen
+      const { x, y, height } = easelArea(size, 1);
+      this.callout.place(x, y - height / 2 - 26, world.width);
+    } else this.callout.place(hero.x, hero.y - 84, world.width);
 
-    if (hovered !== "play") return;
+    if (hovered !== "play" && hovered !== "pullFaces") return;
     const from = -Math.PI / 2;
-    const progress = seconds / HOLDS.play;
+    const progress = seconds / HOLDS[hovered];
     this.ring
       .circle(hero.x, hero.y, hero.radius + 10)
       .stroke({ color: INK, width: 10, alpha: 0.2 });
@@ -296,6 +329,12 @@ export class PlacesView extends Container {
           name: "Play Friendly Fire",
           texture: art.flames[0],
           tint: GOLD,
+        };
+      case "pullFaces":
+        return {
+          name: "Play Pulling faces",
+          texture: art.easel[0],
+          tint: PALE,
         };
     }
   }

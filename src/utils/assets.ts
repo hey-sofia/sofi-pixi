@@ -1,5 +1,5 @@
 import { Assets, Texture } from "pixi.js";
-import { FACES, FLAMES, Textures } from "../types/sprites/textures";
+import { EASEL, FACES, FLAMES, Textures } from "../types/sprites/textures";
 import type { CharacterTextures } from "../view/bodySprites";
 
 export const initAssets = async () => {
@@ -64,7 +64,21 @@ export async function loadSceneTextures() {
       load(Textures.HOME),
       load(Textures.BACK),
     ]);
-  const flames = await Promise.all(FLAMES.map(load));
-  return { slush, glow, picnic, shockwave, shuffle, tilt, home, back, flames };
+  const [flames, easel] = await Promise.all([
+    Promise.all(FLAMES.map(load)),
+    Promise.all(EASEL.map(load)),
+  ]);
+  return {
+    slush,
+    glow,
+    picnic,
+    shockwave,
+    shuffle,
+    tilt,
+    home,
+    back,
+    flames,
+    easel,
+  };
 }
 export type SceneTextures = Awaited<ReturnType<typeof loadSceneTextures>>;

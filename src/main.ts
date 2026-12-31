@@ -229,6 +229,7 @@ async function startGame() {
       slushRadius = LEVELS[0].radius;
       page.classList.add("freezing");
     },
+    pullFaces: () => location.assign("/pulling-faces/"),
   };
 
   const menu = new Menu(page, {

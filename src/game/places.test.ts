@@ -7,7 +7,10 @@ import {
   campfireArea,
   choicesOn,
   closePlaces,
+  easelArea,
+  easelPacked,
   HOLDS,
+  linesDrawn,
   lookOf,
   newPlaces,
   picnicArea,
@@ -179,15 +182,95 @@ describe("picnic", () => {
 });
 
 describe("campfire", () => {
-  it("starts a game after a second beside the fire, but not on the ice", () => {
+  it("starts a game once the hero has been held beside the fire, but not on the ice", () => {
     const places = newPlaces();
     const { x, y } = campfireArea(SIZE, 1);
     stay(places, { x: x - 60, y }, 0.3);
     stay(places, { x: x - 220, y }, 1);
     expect(stay(places, { x: x - 220, y }, 3)).toEqual([]);
     expect(places.campfire.open).toBe(true);
-    expect(stay(places, { x: x - 100, y }, 0.9)).toEqual([]);
+    expect(stay(places, { x: x - 100, y }, HOLDS.play - 0.1)).toEqual([]);
     expect(stay(places, { x: x - 100, y }, 0.2)).toEqual(["play"]);
+  });
+});
+
+describe("easel", () => {
+  /** By its legs, so that the dog doesn't cover up the face */
+  const legs = (size: Size) => ({
+    x: easelArea(size, 0).x,
+    y: size.height - 60,
+  });
+
+  it.each([
+    ["phone", PHONE],
+    ["desktop", SIZE],
+    ["phone on its side", LANDSCAPE],
+  ])("draws a face, and then goes to the game: %s", (_, size) => {
+    const places = newPlaces();
+    expect(linesDrawn(places)).toBe(0);
+    // it opens first, and the hold only starts after that
+    expect(stay(places, legs(size), HOLDS.pullFaces + 0.2, { size })).toEqual(
+      [],
+    );
+    expect(linesDrawn(places)).toBe(5);
+    expect(places.picnic.open).toBe(false);
+    expect(stay(places, legs(size), 0.3, { size })).toEqual(["pullFaces"]);
+    // only once, for anyone who comes back to the page as they left it
+    expect(stay(places, legs(size), 5, { size })).toEqual([]);
+  });
+
+  it("starts again with a blank character once the hero has gone", () => {
+    const places = newPlaces();
+    stay(places, legs(SIZE), 0.8);
+    stay(places, FAR, 1.5);
+    expect(places.easel).toMatchObject({ open: false, openness: 0, drawn: 0 });
+    expect(linesDrawn(places)).toBe(0);
+  });
+
+  it("doesn't go anywhere if the player has left the hero there", () => {
+    const away = { steering: false };
+    expect(stay(newPlaces(), legs(SIZE), 5, away)).toEqual([]);
+  });
+
+  it("only packs away for the picnic if there's no room for both", () => {
+    expect(easelPacked(visitPicnic(PHONE), PHONE)).toBe(1);
+    expect(easelPacked(visitPicnic(SIZE), SIZE)).toBe(0);
+  });
+
+  it.each([
+    ["narrow", { width: 500, height: 1800 }],
+    ["phone", PHONE],
+    ["desktop", SIZE],
+  ])("fits beside the picnic: %s", (_, size) => {
+    const { x, width } = easelArea(size, 0);
+    const picnic = picnicArea(size, 0);
+    // its drawings have some empty space at the sides
+    expect(x - width * 0.43).toBeGreaterThan(0);
+    expect(x + width * 0.43).toBeLessThan(picnic.x - picnic.width / 2);
+  });
+
+  it.each([
+    ["phone", PHONE],
+    ["desktop", SIZE],
+    ["phone on its side", LANDSCAPE],
+    ["narrow", { width: 500, height: 1800 }],
+    ["tablet", { width: 820, height: 1180 }],
+  ])("lets go of anyone who starts behind it or the picnic: %s", (_, size) => {
+    for (let x = 50; x <= size.width - 50; x += 30) {
+      for (let up = 50; up <= 290; up += 40) {
+        const world = newGame({ ...size, sprites: 2, random: () => 0.4 });
+        const fella = world.bodies[1];
+        Object.assign(fella, { x, y: size.height - up });
+        world.solids = solidPlaces(newPlaces(), size);
+        step(world, [], 60);
+        const covered = [easelArea(size, 0), picnicArea(size, 0)].filter(
+          (area) =>
+            Math.abs(fella.x - area.x) < area.width * 0.43 &&
+            fella.y > area.y - area.height * 0.3,
+        );
+        expect({ x, up, covered }).toEqual({ x, up, covered: [] });
+      }
+    }
   });
 });
 
