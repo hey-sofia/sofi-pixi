@@ -18,12 +18,15 @@ Go to [pixi.sofia.bio](https://pixi.sofia.bio) to see it in action!
 | Adjustments for mobile | 🔨  |
 | Menus + basic UI       | ✅  |
 | Friendly Fire (game)   | ✅  |
+| Pulling faces (game)   | ✅  |
 | Saving                 | ✅  |
 
 The menu is part of the world: bring the dog over to something, and hold them there to pick it. Things that are harder to undo take longer.
 
 - The picnic has everything for the sandbox, like adding friends or sending them home.
 - The campfire starts Friendly Fire, where you knock the cold lil fellas over to the fire.
+
+Pulling faces has a page of its own, at [/pulling-faces](https://pixi.sofia.bio/pulling-faces). You draw one line on a blank character, a tiny model that runs in your browser draws the next, and then you dress them up. It isn't made with PixiJS. `public/pulling-faces` is a copy of another project, so change it there instead.
 
 Your friends in the sandbox and your best times are saved in your own browser, and nowhere else. Send everyone home to start the next visit afresh.
 
