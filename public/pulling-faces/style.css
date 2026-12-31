@@ -226,13 +226,14 @@ svg {
 }
 #out,
 #another,
+#done,
 #dress {
   background: var(--sunny);
 }
 
-#dress {
+#actions #dress {
   position: fixed;
-  bottom: var(--actions);
+  bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
 }
@@ -425,19 +426,8 @@ svg {
     border-radius: 28px 0 0 0;
     gap: 6px;
   }
-  #above {
-    right: 24px;
-    left: auto;
-    transform: none;
-  }
   #actions {
     padding-bottom: 10px;
-  }
-  #dress {
-    right: 24px;
-    bottom: 72px;
-    left: auto;
-    transform: none;
   }
 }
 
@@ -454,9 +444,6 @@ svg {
     flex: none;
     min-height: 48px;
     padding: 0 1.1rem;
-  }
-  #dress {
-    bottom: 24px;
   }
   #tray {
     right: 24px;
@@ -604,13 +591,56 @@ svg {
     display: none;
   }
 }
-/* three can be there at once, which is a squeeze */
+/* small screens, where the tray only opens when it's asked for */
 @media (width < 48rem), (height < 34rem) {
-  #actions button {
-    padding: 0 0.3rem;
-    font-size: 1.1rem;
-    line-height: 1.1;
-    white-space: normal;
+  /* whatever's to do with the last line goes above what to do next */
+  #actions {
+    flex-wrap: wrap;
+  }
+  #break {
+    flex-basis: 100%;
+  }
+  #actions #wait,
+  #actions #swap {
+    flex: none;
+    min-height: 48px;
+    padding: 0 1.2rem;
+  }
+  #actions #dress {
+    position: static;
+    transform: none;
+    background: #fff;
+  }
+  #tray {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #row {
+    grid-column: 1 / -1;
+  }
+  #kinds {
+    gap: 0;
+    padding-right: 0;
+  }
+  #above {
+    position: static;
+    grid-area: 1 / 2;
+    margin-right: 12px;
+    transform: none;
+  }
+  #above button {
+    justify-content: center;
+    width: 48px;
+    padding: 0;
+    background: var(--quiet);
+  }
+  #above span {
+    display: none;
+  }
+}
+@media (width < 24rem) and (height >= 34rem) {
+  #kinds svg {
+    width: 26px;
+    height: 26px;
   }
 }
 @media (64rem <= width < 84rem) and (height >= 34rem) {
@@ -621,33 +651,5 @@ svg {
   }
   #actions button {
     padding: 0 0.8rem;
-  }
-}
-/* no room to spare on a small phone, so they're only pictures, either side of the fella */
-@media (width < 48rem) and (34rem <= height < 44rem) {
-  #above {
-    right: 12px;
-    left: 12px;
-    justify-content: space-between;
-    transform: none;
-    pointer-events: none;
-  }
-  #above button {
-    justify-content: center;
-    width: 48px;
-    padding: 0;
-    pointer-events: auto;
-  }
-  #above span {
-    display: none;
-  }
-}
-
-/* both of them only just fit beside each other */
-@media (width < 24rem) and (height >= 44rem) {
-  #above button {
-    gap: 6px;
-    padding: 0 0.7rem;
-    font-size: 1.05rem;
   }
 }

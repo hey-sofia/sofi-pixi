@@ -14,7 +14,6 @@ import {
   isOneEyed,
   isUntidy,
   matchEyes,
-  matches,
   moodOf,
   nextFrom,
   nextStrokes,
@@ -39,9 +38,8 @@ const EDGE = 0.92;
 const PEN_SPEED = 3.2;
 /** Seconds */
 const PEN_LIFT = 0.13;
-const PATIENCE = 2.4;
-/** Shorter when taking turns, but long enough to dot an eye or say "hold on" */
-const TURN_PATIENCE = 1.8;
+/** Long enough to dot an eye or say "hold on" */
+const PATIENCE = 1.8;
 /** How long before it starts to warn that it's about to have a go */
 const GRACE = 0.3;
 /** How long to wait for the model before copying a doodle */
@@ -68,8 +66,8 @@ const canvas = document.querySelector("#stage");
 const ctx = canvas.getContext("2d");
 const hint = document.querySelector("#hint");
 const menu = document.querySelector("#menu");
-const [undoButton, redoButton, swapButton, outButton, anotherButton, againButton, turnsButton, sourceButton, modelButton, linesButton, waitButton, dressButton] =
-  ["undo", "redo", "swap", "out", "another", "again", "turns", "source", "model", "lines", "wait", "dress"].map((id) =>
+const [undoButton, redoButton, swapButton, outButton, anotherButton, againButton, sourceButton, modelButton, linesButton, waitButton, dressButton, doneButton] =
+  ["undo", "redo", "swap", "out", "another", "again", "source", "model", "lines", "wait", "dress", "done"].map((id) =>
     document.querySelector(`#${id}`),
   );
 
@@ -447,7 +445,6 @@ let blank = null;
 let pen = null;
 let drawing = null;
 let idle = 0;
-let turns = true;
 /** Whether it's the pen's go */
 let owed = false;
 /** Whether the player's asked it to wait */
@@ -525,7 +522,8 @@ const hand = { x: 0, y: 0, vx: 0, vy: 0, on: false };
 const tray = new Tray(document.querySelector("#tray"), wear, explain);
 /** These match style.css */
 const narrow = matchMedia("(width < 48rem)");
-const short = matchMedia("(height < 44rem)");
+/** Where the tray only opens when it's asked for */
+const compact = matchMedia("(width < 48rem), (height < 34rem)");
 const roomy = matchMedia("(width >= 80rem)");
 const beside = matchMedia("(height < 34rem) and (width >= 34rem)");
 
@@ -533,11 +531,14 @@ function showButtons() {
   const isDrawable = blank !== null;
   undoButton.disabled = !isDrawable || (past.length === 0 && phase !== "finishing");
   redoButton.disabled = !isDrawable || future.length === 0;
-  outButton.hidden = !isDrawable || inkOf(layers).length === 0;
-  swapButton.hidden = !isDrawable || !swap;
-  swapButton.textContent = turns ? "Not that one" : "Different finish";
+  outButton.hidden = !isDrawable || inkOf(layers).length === 0 || (compact.matches && tray.isOpen);
+  // on a small screen, dressing up is a thing of its own
+  const isAway = compact.matches && tray.isOpen;
+  swapButton.hidden = !isDrawable || !swap || isAway;
+  doneButton.hidden = !isDrawable || !isAway;
+  drawButton.hidden = compact.matches;
   anotherButton.hidden = phase !== "roam";
-  waitButton.hidden = !isDrawable || phase !== "draw" || inkOf(layers).length === 0 || !(owed || held);
+  waitButton.hidden = !isDrawable || phase !== "draw" || inkOf(layers).length === 0 || !(owed || held) || isAway;
   waitButton.textContent = held ? "I'm done" : "Hold on";
   dressButton.hidden = !isDrawable || tray.isOpen || inkOf(layers).length < 2;
   againButton.disabled = !isDrawable || layers.length === 0;
@@ -550,10 +551,11 @@ function showButtons() {
 /** What's left of the page */
 function room() {
   const top = roomy.matches || beside.matches ? 80 : 120;
-  let right = width, bottom = height - (narrow.matches && !beside.matches ? 104 : 24);
+  let right = width, bottom = height - 24;
   if (tray.isOpen && beside.matches) right = tray.left;
-  // there's a button above it, which only needs its own space on a narrow screen
-  else if (tray.isOpen) bottom = tray.top - (narrow.matches && !short.matches ? 66 : 12);
+  else if (tray.isOpen) bottom = tray.top - 12;
+  // always enough for two rows of buttons, so that nobody shrinks when there are more
+  else if (narrow.matches && !beside.matches) bottom = height - 154;
   else if (!dressButton.hidden && !beside.matches) bottom = dressButton.offsetTop - 12;
   return { top, right, bottom };
 }
@@ -612,7 +614,8 @@ function newBlank() {
   stocked = null;
   tray.worn = [];
   tray.kind = null;
-  held = dressing = tucked = noseless = propless = false;
+  held = dressing = noseless = propless = false;
+  tucked = compact.matches;
   props = [];
   spares = [];
   selected = pulled = null;
@@ -640,7 +643,7 @@ function dress() {
 }
 
 const start = () =>
-  turns ? "Draw one line, then it's my turn" : "Start a face, and I'll finish it";
+  "Draw one line, then it's my turn";
 
 /** Not everyone's idea of a face is easy to recognise, so they can ask for the tray too */
 function isDressable() {
@@ -650,7 +653,9 @@ function isDressable() {
 
 const yourTurn = () => {
   if (layers.length === 0) return start();
-  return isDressable() && !tucked ? "Draw more or dress up" : "Your turn";
+  if (!isDressable()) return "Your turn";
+  if (compact.matches) return tucked ? "Draw more or dress up" : "Dress them up";
+  return tucked ? "Your turn" : "Draw more or dress up";
 };
 
 /** Waits for the player, with everything up to date */
@@ -1052,7 +1057,7 @@ function bestSide(spots, w, h, id, own) {
   // covering the prop they're for is the worst
   boxes.push(own, own, own, own);
   // nor should they be on top of the other buttons
-  for (const button of [drawButton, surpriseButton, dressButton, swapButton, outButton, waitButton]) {
+  for (const button of [drawButton, surpriseButton, dressButton, swapButton, outButton, waitButton, doneButton]) {
     const { left, top, width: wide, height: tall } = button.getBoundingClientRect();
     const box = [left + wide / 2, top + tall / 2, wide / 2, tall / 2];
     if (wide > 0 && (tray.isOpen || ![drawButton, surpriseButton].includes(button))) boxes.push(box, box, box);
@@ -1115,12 +1120,13 @@ function drag({ clientX, clientY }) {
 }
 
 function drop() {
-  const { from } = dragging;
+  const { from, turning } = dragging;
   const moved = layers;
   dragging = null;
   layers = from;
   if (moved !== from) {
     commit(moved);
+    if (compact.matches && !turning) selected = null;
     idle = Math.min(idle, 0);
     isWarned = false;
   }
@@ -1201,7 +1207,7 @@ if (isAskable) {
 
 /** What the pen could draw for each finish: one line of it, or all of them */
 const linesFrom = (ink, finishes) =>
-  turns ? nextFrom(ink, finishes).map((stroke) => [stroke]) : finishes.map(({ rest }) => rest);
+  nextFrom(ink, finishes).map((stroke) => [stroke]);
 
 const offersFrom = (source, lines) =>
   lines
@@ -1244,35 +1250,25 @@ function takeTurn() {
     offers = [outfits[0]];
     offer = 0;
     lastExtra = "outfit";
-    drawOffer(turns ? "Ooh, I know what you need…" : "My turn…");
+    drawOffer("Ooh, I know what you need…");
     return;
   }
-  // everything else is lines, either one of them or the rest of a face
+  // everything else is lines
   offers = [];
   offer = -1;
-  let best = 0;
-  let isMatching = false;
-  if (turns || !isFinished) {
-    // half a face is only any use if the player's going to do the rest
-    const finishes = matchEyes(ink, ideas.finishes).filter(({ isPartial }) => turns || !isPartial);
-    addOffers(offersFrom("model", linesFrom(ink, finishes)), offers);
-    isMatching = isOneEyed(ink, finishes);
-    best = offers.length;
-    // it doesn't always have enough good ideas, so there are some to swap to
-    if (offers.length < 3) {
-      const copied = offersFrom(
-        "copied",
-        turns ? nextStrokes(ink, faces).map((stroke) => [stroke]) : matchEyes(ink, matches(ink, faces))
-              .filter(({ isPartial }) => !isPartial)
-              .map(({ rest }) => rest),
-      );
-      offers.push(...copied.filter(({ lines }) => !isNosing || hasNose([...ink, ...lines])));
-    }
-    if (isNosing && offers.length === 0) {
-      // nothing fits, so get on with the dressing up
-      noseless = true;
-      return takeTurn();
-    }
+  const finishes = matchEyes(ink, ideas.finishes);
+  addOffers(offersFrom("model", linesFrom(ink, finishes)), offers);
+  const isMatching = isOneEyed(ink, finishes);
+  const best = offers.length;
+  // it doesn't always have enough good ideas, so there are some to swap to
+  if (offers.length < 3) {
+    const copied = offersFrom("copied", nextStrokes(ink, faces).map((stroke) => [stroke]));
+    offers.push(...copied.filter(({ lines }) => !isNosing || hasNose([...ink, ...lines])));
+  }
+  if (isNosing && offers.length === 0) {
+    // nothing fits, so get on with the dressing up
+    noseless = true;
+    return takeTurn();
   }
   // one of the best few, to be less predictable, but a second eye should match the first
   const choices = isMatching && best > 0 ? 1 : Math.min(best || offers.length, 3);
@@ -1304,7 +1300,8 @@ function drawOffer(text) {
 function finished() {
   const { pieces, word, isOwed, isLoose, isProp, note, id, swaps, chain } = offers[offer];
   commit([...layers, ...offered()], swaps ? `props ${chain}` : null);
-  if (word) selected = id;
+  // on a small screen the buttons wait until they're wanted
+  if (word) selected = compact.matches && !swaps ? null : id;
   if (pieces) recent = [...recent, ...pieces.map(({ name }) => name)].slice(-14);
   // accessories get swapped in the tray instead
   // and props have their own buttons
@@ -1313,7 +1310,7 @@ function finished() {
   if (word) {
     const done = missed.length > 0 ? `I can't draw “${missed.join("” or “")}” yet` : "Ta-da! Drag it anywhere";
     const found = withArticle(word);
-    if (isProp) settle(`${found[0].toUpperCase()}${found.slice(1)}! Drag it anywhere`);
+    if (isProp) settle(`${found[0].toUpperCase()}${found.slice(1)}! ${compact.matches ? "Tap it for more" : "Drag it anywhere"}`);
     else settle(wishes.length > 0 || isLoose ? note : done);
     owed = isOwed;
     idle = -DRAG_TIME;
@@ -1321,7 +1318,7 @@ function finished() {
     showButtons();
   } else if (pieces) settle(`${reveal(pieces) ?? "Ta-da!"} Your turn`);
   else {
-    settle(turns ? undefined : "Ta-da!");
+    settle();
     planEncore();
   }
 }
@@ -1450,8 +1447,15 @@ drawButton.onclick = () => {
   // its buttons would be in the way
   selected = null;
   tray.open(false);
-  hint.textContent = turns ? "Add another line" : "Draw some more";
+  hint.textContent = "Add another line";
   showButtons();
+};
+
+doneButton.onclick = () => {
+  tucked = true;
+  selected = null;
+  settle();
+  offerSwap();
 };
 
 undoButton.onclick = undo;
@@ -1484,15 +1488,6 @@ againButton.onclick = () => {
   forget();
   commit([]);
   settle();
-};
-
-turnsButton.onclick = () => {
-  menu.hidePopover();
-  turns = !turns;
-  turnsButton.textContent = turns ? "Finish mine instead" : "Take turns instead";
-  report("mode", { mode: turns ? "turns" : "finish" });
-  swap = false;
-  newBlank();
 };
 
 sourceButton.onclick = () => {
@@ -1531,7 +1526,7 @@ outButton.onclick = () => {
   report("made", {
     made,
     shape: blank.shape.name,
-    mode: turns ? "turns" : "finish",
+    mode: "turns",
     ink: rounded(inkOf(layers)),
     by: layers.flatMap(({ by }) => by ?? []),
     wearing: wornIn(layers).map(({ name }) => name),
@@ -1629,6 +1624,11 @@ function lift(event) {
   const line = lineOf(drawing, "player");
   drawing = null;
   commit([...layers, line]);
+  if (compact.matches && tray.isOpen) {
+    // they've gone back to drawing
+    tucked = true;
+    tray.open(false);
+  }
   owed = true;
   isEncore = false;
   idle = 0;
@@ -1645,6 +1645,12 @@ canvas.addEventListener("pointerleave", () => (hand.on = false));
 addEventListener("resize", () => {
   layOut();
   if (blank) Object.assign(blank, spot());
+});
+compact.addEventListener("change", () => {
+  tucked = compact.matches;
+  if (!blank) return;
+  if (phase === "draw") tray.open(isDressable() && !tucked);
+  showButtons();
 });
 addEventListener("keydown", (event) => {
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.target === wordBox) return;
@@ -1775,19 +1781,18 @@ function frame(now) {
   before = now;
 
   countdown = 0;
-  const isBusy = drawing || dragging || wanted || wishes.length > 0 || asking.matches(":popover-open") || tray.isInUse;
+  const isBusy = drawing || dragging || wanted || wishes.length > 0 || asking.matches(":popover-open") || tray.isInUse || (compact.matches && tray.isOpen);
   if ((wanted?.offers.length > 0 || wanted?.isDone) && phase === "draw" && !drawing && !dragging) showWanted();
   else if (!wanted && wishes.length > 0 && phase === "draw" && !drawing && !dragging) wantNext();
   if (phase === "draw" && owed && !held && !isBusy) {
     idle += seconds;
-    const patience = turns ? TURN_PATIENCE : PATIENCE;
     if (idle > GRACE) {
-      countdown = Math.max(1 - (idle - GRACE) / (patience - GRACE), 0);
+      countdown = Math.max(1 - (idle - GRACE) / (PATIENCE - GRACE), 0);
       if (!isWarned) hint.textContent = isEncore ? "Ooh, hang on…" : "My turn soon…";
       isWarned = true;
     }
     const isReady = ideas.isDone || idle > MAX_PATIENCE;
-    if (isReady && idle > patience) takeTurn();
+    if (isReady && idle > PATIENCE) takeTurn();
   }
   if (phase === "finishing") {
     pen.update(seconds);
