@@ -77,8 +77,8 @@ const OUTFITS = {
   fish: ["sailboat", "umbrella"],
 };
 
-const [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE, PINK] = ["#f08a80", "#f6b26a", "#f4dc78", "#9ed39a", "#a3cdf2", "#c5b3f0", "#f5b5d3"];
-const [BROWN, TAN, CREAM, WHITE, GREY] = ["#c08e66", "#e3bd8b", "#faeccb", "#f8f8fb", "#cfd4e0"];
+export const [RED, ORANGE, YELLOW, GREEN, BLUE, PURPLE, PINK] = ["#f08a80", "#f6b26a", "#f4dc78", "#9ed39a", "#a3cdf2", "#c5b3f0", "#f5b5d3"];
+export const [BROWN, TAN, CREAM, WHITE, GREY] = ["#c08e66", "#e3bd8b", "#faeccb", "#f8f8fb", "#cfd4e0"];
 export const RAINBOW = [RED, ORANGE, YELLOW, GREEN, BLUE];
 /**
  * What colour things are. Some are one colour above another, with roughly how

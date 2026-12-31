@@ -38,7 +38,9 @@ function picture(strokes, { l, r, t, b } = boxOf(strokes)) {
   for (const stroke of strokes) {
     const path = document.createElementNS(SVG, "path");
     path.setAttribute("d", `M${stroke.map((point) => point.map((n) => n.toFixed(3))).join("L")}l.001 0`);
-    path.setAttribute("class", stroke.paint ?? "bare");
+    const isOwn = stroke.paint?.startsWith("#");
+    path.setAttribute("class", isOwn ? "own" : (stroke.paint ?? "bare"));
+    if (isOwn) path.style.fill = stroke.paint;
     svg.append(path);
   }
   return svg;
