@@ -37,11 +37,27 @@ function assetpackPlugin(): Plugin {
   };
 }
 
+/** Vite only looks for pages in public when it's given the whole file name */
+function pullingFacesPlugin(): Plugin {
+  return {
+    name: "pulling-faces",
+    configureServer({ middlewares }) {
+      middlewares.use((request, _response, next) => {
+        request.url = request.url?.replace(
+          /^\/pulling-faces\/?(?=\?|$)/,
+          "/pulling-faces/index.html",
+        );
+        next();
+      });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   server: {
     port: 8080,
     open: true,
   },
-  plugins: [assetpackPlugin()],
+  plugins: [assetpackPlugin(), pullingFacesPlugin()],
 });
