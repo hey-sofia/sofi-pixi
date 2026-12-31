@@ -4,8 +4,9 @@ import { CHARACTERS, COLOURS } from "./looks";
 
 /**
  * The places in the sandbox that open up when the hero comes over: a picnic
- * with everything there is to do, and a campfire that starts a game. Holding
- * the hero over a choice picks it, for longer the harder it is to undo.
+ * with everything there is to do, a campfire that starts a game, and an easel
+ * that goes to another one. Holding the hero over a choice picks it, for longer
+ * the harder it is to undo.
  */
 
 /** Seconds to hold each choice for. Colours are picked straight away. */
@@ -20,6 +21,7 @@ export const HOLDS = {
   tilt: 0.5,
   letGo: 1,
   play: 1,
+  pullFaces: 1,
   newest: 1.5,
   everyone: 3,
 };
@@ -52,6 +54,8 @@ type Place = {
 export type Places = {
   picnic: Place & { page: Page };
   campfire: Place;
+  /** `drawn` is how long it's been drawing for, in seconds */
+  easel: Place & { drawn: number };
   /** The colour picked for new friends, or `null` for each one's own */
   tint: number | null;
   /** The choice underneath the hero */
@@ -69,6 +73,7 @@ export type Places = {
 /** Seconds that each place takes to open, or close */
 const UNROLLING = 0.5;
 const SPREADING = 0.25;
+const GROWING = 0.25;
 const OPEN_AFTER = 0.1;
 const CLOSE_AFTER = 0.6;
 /** How far outside a place the hero can be to open it, and to keep it open */
@@ -85,6 +90,16 @@ const SLOTS = 5;
 const HEIGHT = 186;
 const ROW = 140;
 const MAX_SLOT = 135;
+/** Width of the rolled-up blanket */
+const ROLLED = 260;
+/** Size of the easel's drawings, which have a little room around them */
+const EASEL = { width: 184, height: 184 * (540 / 420) };
+/** Where its ledge ends, as a part of its width either side of the middle */
+const LEDGE = 0.43;
+/** Where the top of its paper is, as a part of its height */
+const PAPER = 0.19;
+/** When each line of the face is finished, in seconds */
+const LINES = [0.15, 0.35, 0.55, 0.7, 0.95];
 
 const PAGES: Record<Page, [HeldId, number][]> = {
   main: [
@@ -111,6 +126,7 @@ const newPlace = (): Place => ({ open: false, openness: 0, waited: 0 });
 export const newPlaces = (): Places => ({
   picnic: { ...newPlace(), page: "main" },
   campfire: newPlace(),
+  easel: { ...newPlace(), drawn: 0 },
   tint: null,
   hovered: null,
   held: {},
@@ -150,7 +166,7 @@ const slotWidth = (size: Size) =>
 /** The blanket, measured from its middle */
 export function picnicArea(size: Size, openness: number) {
   const t = ease(openness);
-  const width = mix(260, slotWidth(size) * (slotsOn(size) + 0.3), t);
+  const width = mix(ROLLED, slotWidth(size) * (slotsOn(size) + 0.3), t);
   const height = HEIGHT + (isTall(size) ? ROW * t : 0);
   return {
     x: size.width / 2,
@@ -176,6 +192,37 @@ export function campfireArea({ width }: Size, openness: number) {
     fire: mix(52, 66, t),
   };
 }
+
+/** Whether the open picnic needs the corner that the easel is in */
+const isInTheWay = (size: Size) => {
+  const picnic = picnicArea(size, 1);
+  const { x, width } = easelArea(size, 1);
+  return picnic.x - picnic.width / 2 < x + width * LEDGE;
+};
+
+/** The easel in the bottom left corner, which grows to meet the hero */
+export function easelArea(size: Size, openness: number) {
+  // it has to fit beside the picnic, however narrow the screen is
+  const beside = (size.width - ROLLED) / 2;
+  const small = Math.min(1, (beside * 0.95) / EASEL.width);
+  const scale = small * mix(1, 1.25, ease(openness));
+  const width = EASEL.width * scale;
+  const height = EASEL.height * scale;
+  return {
+    x: EASEL.width * small * 0.55,
+    y: size.height - 8 - height / 2,
+    width,
+    height,
+  };
+}
+
+/** How much of the easel is packed away to make room, from 0 to 1 */
+export const easelPacked = ({ picnic }: Places, size: Size) =>
+  isInTheWay(size) ? Math.min(picnic.openness * 2, 1) : 0;
+
+/** How many lines of the face have been drawn */
+export const linesDrawn = ({ easel }: Places) =>
+  LINES.filter((time) => easel.drawn >= time).length;
 
 /** The choices on the blanket once it's open */
 export function choicesOn(page: Page, size: Size): Choice[] {
@@ -219,22 +266,30 @@ export function choicesOn(page: Page, size: Size): Choice[] {
 export function solidPlaces(places: Places, size: Size): Solid[] {
   const picnic = picnicArea(size, places.picnic.openness);
   const { x, y, radius } = campfireArea(size, places.campfire.openness);
+  const easel = easelArea(size, places.easel.openness);
   const corner = 14;
-  const top = picnic.y - picnic.height / 2;
-  // nobody fits in a narrow gap at the side, so leave them no way into it
-  const besides = (size.width - picnic.width) / 2;
-  const width = besides < RADIUS * 2 ? size.width * 2 : picnic.width;
   // carries on below the screen, so that everyone is pushed up and out
   const height = size.height;
   const beyond = size.width;
-  return [
-    {
-      x: picnic.x,
-      y: top + height / 2,
-      halfWidth: width / 2 - corner,
-      halfHeight: height / 2 - corner,
-      radius: corner,
-    },
+  const box = (left: number, right: number, top: number): Solid => ({
+    x: (left + right) / 2,
+    y: top + height / 2,
+    halfWidth: (right - left) / 2 - corner,
+    halfHeight: height / 2 - corner,
+    radius: corner,
+  });
+
+  // nobody fits in a narrow gap at the side, so leave them no way into it
+  const isNarrow = (gap: number) => gap < RADIUS * 2;
+  const top = picnic.y - picnic.height / 2;
+  const left = picnic.x - picnic.width / 2;
+  const right = picnic.x + picnic.width / 2;
+  const easelTop = easel.y - easel.height / 2;
+  const ledge = easel.x + easel.width * LEDGE;
+  const isEaselOut = easelPacked(places, size) === 0;
+  const isJoined = isEaselOut && isNarrow(left - ledge);
+
+  const solids = [
     // carries on past the corner of the screen, so that nobody who's behind the
     // fire gets pushed into the corner and stuck there
     {
@@ -244,7 +299,15 @@ export function solidPlaces(places: Places, size: Size): Solid[] {
       halfHeight: beyond,
       radius,
     },
+    box(
+      isJoined || isNarrow(left) ? -beyond : left,
+      isNarrow(left) ? size.width + beyond : right,
+      // flat all the way along, as a crowd can't settle on a step
+      isJoined ? Math.min(top, easelTop + easel.height * PAPER) : top,
+    ),
   ];
+  if (isEaselOut && !isJoined) solids.push(box(-beyond, ledge, easelTop));
+  return solids;
 }
 
 /** Opens or closes a place once the hero has been near, or away, for a bit */
@@ -265,7 +328,13 @@ const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** The nearest choice that the hero is over, if there is one */
 function choiceAt(places: Places, size: Size, hero: Vec): Choice | null {
-  const { picnic, campfire } = places;
+  const { picnic, campfire, easel } = places;
+  if (easel.open && easel.openness === 1) {
+    const { x, y, width, height } = easelArea(size, 1);
+    if (isOver({ x, y, width, height }, hero, 0)) {
+      return { id: "pullFaces", x, y, radius: width / 2 };
+    }
+  }
   if (campfire.open && campfire.openness === 1) {
     const { x, y, slush } = campfireArea(size, 1);
     const choice: Choice = { id: "play", x, y, radius: slush };
@@ -302,7 +371,7 @@ export function updatePlaces(
   { hero, steering }: Visitor,
   seconds: number,
 ): Action | null {
-  const { picnic, campfire } = places;
+  const { picnic, campfire, easel } = places;
   const wasOpen = picnic.open;
 
   visit(
@@ -317,6 +386,14 @@ export function updatePlaces(
     seconds,
     SPREADING,
   );
+  visit(
+    easel,
+    hero !== null && nearEasel(places, size, hero),
+    seconds,
+    GROWING,
+  );
+  if (easel.open) easel.drawn += seconds;
+  else if (easel.openness === 0) easel.drawn = 0;
   if (picnic.open) places.visited = true;
   if (picnic.openness === 0) picnic.page = "main";
   // wherever the hero stops as the blanket unrolls wasn't picked on purpose
@@ -380,6 +457,21 @@ function nearPicnic({ open, openness }: Place, size: Size, hero: Vec) {
 function nearCampfire({ open, openness }: Place, size: Size, hero: Vec) {
   const area = campfireArea(size, openness);
   return distance(area, hero) < area.radius + (open ? KEEP : REACH);
+}
+
+/** Whether the hero is over something that reaches the bottom of the screen */
+const isOver = (
+  { x, y, width, height }: Vec & { width: number; height: number },
+  hero: Vec,
+  extra: number,
+) =>
+  Math.abs(hero.x - x) < width / 2 + extra && hero.y > y - height / 2 - extra;
+
+function nearEasel(places: Places, size: Size, hero: Vec) {
+  // the picnic comes first when they're close together
+  if (places.picnic.open || easelPacked(places, size) > 0) return false;
+  const { open, openness } = places.easel;
+  return isOver(easelArea(size, openness), hero, open ? KEEP : REACH);
 }
 
 function isBlocked(places: Places, id: HeldId | null, hero: Vec) {

@@ -34,6 +34,9 @@ export const FACES = {
   },
 };
 
+/** A blank character, and then one more line of its face at a time */
+export const EASEL = Array.from({ length: 6 }, (_, i) => `easel-${i + 1}.svg`);
+
 export const FLAMES = Array.from(
   { length: 8 },
   (_, i) => `campfire-${i + 1}.svg`,
