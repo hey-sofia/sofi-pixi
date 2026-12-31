@@ -182,14 +182,14 @@ describe("picnic", () => {
 });
 
 describe("campfire", () => {
-  it("starts a game after a second beside the fire, but not on the ice", () => {
+  it("starts a game once the hero has been held beside the fire, but not on the ice", () => {
     const places = newPlaces();
     const { x, y } = campfireArea(SIZE, 1);
     stay(places, { x: x - 60, y }, 0.3);
     stay(places, { x: x - 220, y }, 1);
     expect(stay(places, { x: x - 220, y }, 3)).toEqual([]);
     expect(places.campfire.open).toBe(true);
-    expect(stay(places, { x: x - 100, y }, 0.9)).toEqual([]);
+    expect(stay(places, { x: x - 100, y }, HOLDS.play - 0.1)).toEqual([]);
     expect(stay(places, { x: x - 100, y }, 0.2)).toEqual(["play"]);
   });
 });
@@ -208,7 +208,10 @@ describe("easel", () => {
   ])("draws a face, and then goes to the game: %s", (_, size) => {
     const places = newPlaces();
     expect(linesDrawn(places)).toBe(0);
-    expect(stay(places, legs(size), 1.2, { size })).toEqual([]);
+    // it opens first, and the hold only starts after that
+    expect(stay(places, legs(size), HOLDS.pullFaces + 0.2, { size })).toEqual(
+      [],
+    );
     expect(linesDrawn(places)).toBe(5);
     expect(places.picnic.open).toBe(false);
     expect(stay(places, legs(size), 0.3, { size })).toEqual(["pullFaces"]);

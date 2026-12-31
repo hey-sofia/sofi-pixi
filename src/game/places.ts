@@ -20,8 +20,8 @@ export const HOLDS = {
   shuffle: 0.5,
   tilt: 0.5,
   letGo: 1,
-  play: 1,
-  pullFaces: 1,
+  play: 1.5,
+  pullFaces: 1.5,
   newest: 1.5,
   everyone: 3,
 };
@@ -99,7 +99,7 @@ const LEDGE = 0.43;
 /** Where the top of its paper is, as a part of its height */
 const PAPER = 0.19;
 /** When each line of the face is finished, in seconds */
-const LINES = [0.15, 0.35, 0.55, 0.7, 0.95];
+const LINES = [0.2, 0.5, 0.85, 1.05, 1.4];
 
 const PAGES: Record<Page, [HeldId, number][]> = {
   main: [
