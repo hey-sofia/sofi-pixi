@@ -2,6 +2,11 @@
 // tiny-fella, but for one drawing at a time.
 import { END, MAX_STEPS } from "./format.js";
 
+/** How the game uses it, which try.mjs in tiny-fella copies. A lower heat is safer, but more alike. */
+export const FACE_TRIES = 8;
+export const FACE_HEAT = 0.8;
+export const WORD_HEAT = 0.65;
+
 /** Longer than any sensible face, so it's lost its way */
 const TOO_LONG = 110;
 
@@ -50,7 +55,7 @@ export class Artist {
   /** Takes what export.py wrote */
   constructor(buffer) {
     const length = new DataView(buffer).getUint32(0, true);
-    const { size, layers, heads, tensors, subjects = [] } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)));
+    const { name, finished, size, layers, heads, tensors, subjects = [] } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length)));
     const parts = {};
     let at = 4 + length;
     const floats = (count) => {
@@ -73,6 +78,9 @@ export class Artist {
       at += Math.ceil((rows * columns) / 4) * 4;
       Object.assign(part, { data: Float32Array.from(whole, (n, i) => n * scales[Math.floor(i / columns)]), rows, columns });
     }
+    /** Which run in tiny-fella it's from, and the date that finished */
+    this.name = name;
+    this.finished = finished;
     this.size = size;
     /** Everything it can draw, starting with a face, if it knows more than that */
     this.subjects = subjects;

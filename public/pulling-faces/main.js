@@ -76,6 +76,7 @@ const isAskable = new URLSearchParams(location.search).has("ask");
 const askButton = document.querySelector("#ask");
 const drawButton = document.querySelector("#draw");
 const surpriseButton = document.querySelector("#surprise");
+const modelName = document.querySelector("#model-name");
 const handles = document.querySelector("#handles");
 const [turnButton, otherButton, binButton] = ["#turn", "#other", "#bin"].map((id) => handles.querySelector(id));
 const asking = document.querySelector("#asking");
@@ -546,6 +547,7 @@ function showButtons() {
   tray.fade(Boolean(drawing || dragging));
   askButton.hidden = !isAskable || !isDrawable || !hasArtist;
   modelButton.hidden = !isMakingUp || isOnSite;
+  modelName.hidden = modelButton.hidden || model !== "doodles" || !modelName.textContent;
 }
 
 /** What's left of the page */
@@ -724,8 +726,9 @@ function think(isMore = false) {
   artist.postMessage({ id: ideas.id, model, given: encode(ink.map(smooth), FACE_SCALE).slice(0, -1) });
 }
 
-artist.onmessage = ({ data: { isReady, id, steps, isDone, took, word, drawings, subjects } }) => {
+artist.onmessage = ({ data: { isReady, id, steps, isDone, took, word, drawings, subjects, name, finished } }) => {
   if (isReady) {
+    if (name) modelName.textContent = `Model: ${name}, finished on ${finished}`;
     knowThings(subjects);
     hasArtist = true;
     if (blank) showButtons();
@@ -1503,6 +1506,7 @@ modelButton.onclick = () => {
   menu.hidePopover();
   model = model === "doodles" ? "faces" : "doodles";
   modelButton.textContent = model === "doodles" ? "Use the smaller model" : "Use the bigger model";
+  showButtons();
   report("model", { model });
   think();
 };

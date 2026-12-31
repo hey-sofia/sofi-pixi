@@ -7,13 +7,9 @@
 // twice, best first: one to be getting on with, and then some spares. The last
 // has isDone. Sending {hopes}, a list of words that might be next, gives it a
 // head start.
-import { Artist } from "./artist.js";
+import { Artist, FACE_HEAT, FACE_TRIES, WORD_HEAT } from "./artist.js";
 
-const TRIES = 8;
-/** How adventurous it is. Lower is safer, but more alike. */
-const HEAT = 0.8;
 const WORD_TRIES = 6;
-const WORD_HEAT = 0.65;
 /** How many to choose from before getting started */
 const ENOUGH = 3;
 /** How many spares are worth showing */
@@ -39,8 +35,8 @@ async function finishFace({ id, given, model }) {
   if (!artist) return postMessage({ id, isDone: true });
   if (latest.face !== id) return;
   const began = performance.now();
-  const finishes = artist.finishes(given, HEAT);
-  for (let n = 0; n < TRIES; n++) {
+  const finishes = artist.finishes(given, FACE_HEAT);
+  for (let n = 0; n < FACE_TRIES; n++) {
     postMessage({ id, steps: finishes.next().value });
     await breathe();
     if (latest.face !== id) return;
@@ -115,7 +111,9 @@ async function hope() {
 
 // one at a time, as a model can only think about one drawing at once
 let queue = load("doodles").then((artist) => {
-  if (artist) postMessage({ isReady: true, subjects: artist.subjects });
+  if (!artist) return;
+  const { subjects, name, finished } = artist;
+  postMessage({ isReady: true, subjects, name, finished });
 });
 onmessage = ({ data }) => {
   if (data.hopes) hopes = data.hopes;
