@@ -93,31 +93,122 @@ function insideOf(drawing) {
   return inside;
 }
 
-const fills = new WeakMap();
-/** The inside of a drawing as an SVG path, ready to be coloured in */
-function fillOf(drawing) {
-  if (fills.has(drawing)) return fills.get(drawing);
+/** Gaps in a line up to twice this wide don't join the areas on either side of it */
+const LEAK = 0.022;
+/** An area goes over to one colour if it's at least this much of it already */
+const MOSTLY = 0.62;
+
+/**
+ * Which area each square inside a drawing belongs to, counting from 1, where
+ * the lines are what's between them.
+ */
+function areasOf(drawing) {
   const inside = insideOf(drawing);
-  const to3 = (n) => +n.toFixed(3);
-  let path = "";
-  for (let row = 0; row < GRID; row++) {
-    for (let from = 0; from < GRID; from++) {
-      if (!inside[row * GRID + from]) continue;
-      let to = from;
-      while (to < GRID && inside[row * GRID + to]) to++;
-      const [x, y] = [from - GRID / 2, row - GRID / 2].map((n) => to3(n * SQUARE));
-      const wide = to3((to - from) * SQUARE);
-      // a bit taller than it needs to be, so that there aren't lines between the rows
-      path += `M${x} ${y}h${wide}v${to3(SQUARE * 1.3)}h${-wide}z`;
-      from = to;
+  const walls = new Uint8Array(GRID * GRID);
+  const reach = Math.ceil(LEAK / SQUARE);
+  const toSquare = (n) => Math.floor(n / SQUARE + GRID / 2);
+  for (const stroke of drawing.map(smooth)) {
+    stroke.forEach(([x, y], i) => {
+      const [fromX, fromY] = stroke[Math.max(i - 1, 0)];
+      const count = Math.ceil(Math.hypot(x - fromX, y - fromY) / SQUARE) || 1;
+      for (let n = 1; n <= count; n++) {
+        const column = toSquare(fromX + ((x - fromX) * n) / count), row = toSquare(fromY + ((y - fromY) * n) / count);
+        for (let r = -reach; r <= reach; r++) {
+          for (let c = -reach; c <= reach; c++) {
+            if (Math.hypot(r, c) * SQUARE <= LEAK) walls[(row + r) * GRID + column + c] = 1;
+          }
+        }
+      }
+    });
+  }
+  const areas = new Uint16Array(GRID * GRID);
+  const beside = (at) => [at - 1, at + 1, at - GRID, at + GRID];
+  let count = 0;
+  let edge = [];
+  for (let start = 0; start < areas.length; start++) {
+    if (!inside[start] || walls[start] || areas[start]) continue;
+    areas[start] = ++count;
+    const queue = [start];
+    while (queue.length > 0) {
+      const at = queue.pop();
+      edge.push(at);
+      for (const next of beside(at)) {
+        if (!inside[next] || walls[next] || areas[next]) continue;
+        areas[next] = count;
+        queue.push(next);
+      }
     }
   }
-  fills.set(drawing, path);
-  return path;
+  // then they grow until they meet in the middle of the lines
+  while (edge.length > 0) {
+    const grown = [];
+    for (const at of edge) {
+      for (const next of beside(at)) {
+        if (!inside[next] || areas[next]) continue;
+        areas[next] = areas[at];
+        grown.push(next);
+      }
+    }
+    edge = grown;
+  }
+  return areas;
 }
 
-/** Where one colour changes to another: the line that goes across furthest, near to where it should be */
-function splitOf(drawing, expected) {
+/** The inside of a drawing as an SVG path for each colour. `colourOf` gets told which square it is. */
+function fillsOf(drawing, colourOf) {
+  const inside = insideOf(drawing);
+  const to3 = (n) => +n.toFixed(3);
+  const paths = new Map();
+  for (let row = 0; row < GRID; row++) {
+    for (let from = 0; from < GRID; from++) {
+      const start = row * GRID + from;
+      if (!inside[start]) continue;
+      const colour = colourOf(start, row);
+      let to = from;
+      while (to < GRID && inside[row * GRID + to] && colourOf(row * GRID + to, row) === colour) to++;
+      const [x, y] = [from - GRID / 2, row - GRID / 2].map((n) => to3(n * SQUARE));
+      const wide = to3((to - from) * SQUARE);
+      // a bit bigger than it needs to be, so that there aren't lines between them
+      const over = inside[row * GRID + to] ? to3(SQUARE * 0.3) : 0;
+      paths.set(colour, `${paths.get(colour) ?? ""}M${x} ${y}h${to3(wide + over)}v${to3(SQUARE * 1.3)}h${-to3(wide + over)}z`);
+      from = to - 1;
+    }
+  }
+  return [...paths].map(([colour, path]) => ({ colour, path }));
+}
+
+/** Colours in each area as whichever half it's mostly in, so that the colours change at the lines */
+function halvesOf(drawing, [above, below, expected], split) {
+  const areas = areasOf(drawing);
+  const middle = split / SQUARE + GRID / 2;
+  const ys = drawing.flat().map(([, y]) => y);
+  const top = Math.min(...ys), tall = Math.max(...ys) - top || 1;
+  const about = new Map();
+  areas.forEach((area, at) => {
+    const row = Math.floor(at / GRID);
+    const found = about.get(area) ?? { total: 0, higher: 0, first: row };
+    found.total++;
+    if (row < middle) found.higher++;
+    found.last = row;
+    about.set(area, found);
+  });
+  const colours = new Map();
+  for (const [area, { total, higher, first, last }] of about) {
+    const [from, to] = [first, last].map((row) => ((row - GRID / 2) * SQUARE - top) / tall);
+    const share = higher / total;
+    // null is for when there isn't a line between them, such as a balloon and its basket in one go
+    if (area === 0 || (from < 0.2 && to > 0.8)) colours.set(area, null);
+    else if (from < 0.25 && to < expected + 0.3) colours.set(area, above);
+    else colours.set(area, share >= MOSTLY ? above : share <= 1 - MOSTLY ? below : null);
+  }
+  return fillsOf(drawing, (at, row) => colours.get(areas[at]) ?? (row < middle ? above : below));
+}
+
+/**
+ * Where one colour changes to another: the line that goes across furthest, near
+ * to where it should be. If there's a rim, `isRimmed` is for the top of it.
+ */
+function splitOf(drawing, expected, isRimmed) {
   const ys = drawing.flat().map(([, y]) => y);
   const top = Math.min(...ys), tall = Math.max(...ys) - top;
   const rows = new Array(24).fill(0);
@@ -135,6 +226,12 @@ function splitOf(drawing, expected) {
     const at = (row + 0.5) / 24;
     if (Math.abs(at - expected) < 0.2 && across > (best?.across ?? 0.12)) best = { at, across };
   });
+  if (best && isRimmed) {
+    const isNear = (row) => Math.abs((row + 0.5) / 24 - expected) < 0.2 && (row + 0.5) / 24 > best.at - 0.17;
+    const rim = rows.findIndex((across, row) => isNear(row) && across > best.across * 0.55);
+    // just above it, so that the rim's all on one side
+    return top + (tall * rim) / 24;
+  }
   return top + tall * (best?.at ?? expected);
 }
 
@@ -160,20 +257,18 @@ function stripesOf(arch) {
 /** What to draw for a thing, before it's been put anywhere: its lines, and how to colour in the inside */
 export function lookOf(word, drawing) {
   const arch = word === "rainbow" ? archOf(drawing) : null;
-  if (arch) return { lines: stripesOf(arch), inside: null, shades: null };
-  const [colour, below = colour, expected] = COLOURS[word] ?? [];
-  const look = { lines: drawing.map(smooth), inside: fillOf(drawing), shades: null };
+  if (arch) return { lines: stripesOf(arch), fills: [] };
+  const lines = drawing.map(smooth);
+  const [colour = null, below, expected] = COLOURS[word] ?? [];
   if (word === "rainbow") {
     // some are more of a hill, so those get straight stripes
     const ys = drawing.flat().map(([, y]) => y);
-    const stops = RAINBOW.flatMap((one, i) => [i, i + 1].map((n) => [n / RAINBOW.length, one]));
-    look.shades = { from: Math.min(...ys), to: Math.max(...ys) + 0.001, stops };
-  } else if (colour) {
-    // one colour changes to the other over no distance at all
-    const split = expected ? splitOf(drawing, expected) : 0;
-    look.shades = { from: split - 0.01, to: split + 0.01, stops: [[0, colour], [1, below]] };
+    const top = Math.min(...ys), tall = Math.max(...ys) - top || 1;
+    const stripeAt = (row) => Math.floor((((row - GRID / 2) * SQUARE - top) / tall) * RAINBOW.length);
+    return { lines, fills: fillsOf(drawing, (_, row) => RAINBOW[Math.min(Math.max(stripeAt(row), 0), RAINBOW.length - 1)]) };
   }
-  return look;
+  if (below) return { lines, fills: halvesOf(drawing, [colour, below, expected], splitOf(drawing, expected, word === "house plant")) };
+  return { lines, fills: fillsOf(drawing, () => colour) };
 }
 const looks = new WeakMap();
 
@@ -183,7 +278,7 @@ const looks = new WeakMap();
  */
 export function thingAt({ id, word, drawing, size, angle = 0, isProp = false, chain = id }, [x, y]) {
   if (!looks.has(drawing)) looks.set(drawing, lookOf(word, drawing));
-  const { lines, inside, shades } = looks.get(drawing);
+  const { lines, fills } = looks.get(drawing);
   // finer for small ones, but not so fine that they look faint
   const pen = PEN * Math.min(size, 1) ** 0.5;
   const reach = reachOfThing({ drawing, size });
@@ -199,12 +294,12 @@ export function thingAt({ id, word, drawing, size, angle = 0, isProp = false, ch
     }),
   );
   // it gets coloured in once it's all there
-  if (inside) {
-    const path = new Path2D();
-    path.addPath(new Path2D(inside), new DOMMatrix([cos, sin, -sin, cos, x, y]));
-    const change = shades && { stops: shades.stops, from: put([0, shades.from]), to: put([0, shades.to]) };
-    Object.assign(strokes[0], { inside: path, change, count: strokes.length });
-  }
+  const inside = fills.map(({ colour, path }) => {
+    const placed = new Path2D();
+    placed.addPath(new Path2D(path), new DOMMatrix([cos, sin, -sin, cos, x, y]));
+    return { colour, path: placed };
+  });
+  Object.assign(strokes[0], { inside, count: strokes.length });
   return { thing: { id, word, drawing, size, angle, isProp, chain, x, y }, strokes };
 }
 

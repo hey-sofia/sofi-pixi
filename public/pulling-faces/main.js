@@ -310,13 +310,10 @@ class Fella {
     };
     const paintOne = (stroke, i) => {
       if (stroke.inside && this.strokes.filter(({ thing }) => thing === stroke.thing).length === stroke.count) {
-        ctx.fillStyle = body;
-        if (stroke.change) {
-          const { stops, from, to } = stroke.change;
-          ctx.fillStyle = ctx.createLinearGradient(...from, ...to);
-          for (const [at, colour] of stops) ctx.fillStyle.addColorStop(at, colour);
+        for (const { colour, path } of stroke.inside) {
+          ctx.fillStyle = colour ?? body;
+          ctx.fill(path);
         }
-        ctx.fill(stroke.inside);
       }
       if (stroke.colour) {
         ctx.save();
