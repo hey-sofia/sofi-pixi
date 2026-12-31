@@ -2,6 +2,17 @@
   "name": "sofi-pixi",
   "version": "0.0.0",
   "private": true,
+  "description": "Fooling around with PixiJS",
+  "homepage": "https://pixi.sofia.bio",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hey-sofia/sofi-pixi.git"
+  },
+  "license": "MIT",
+  "author": "Sofia (https://www.sofia.bio)",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
   "type": "module",
   "scripts": {
     "start": "npm run dev",
