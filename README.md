@@ -34,7 +34,7 @@ Knock the cold lil fellas over to the fire, and keep them all there until they'v
 
 ### <img src="docs/characters/pulling-faces.webp" height="72" align="center" alt="">&nbsp;&nbsp; Pulling faces
 
-![A ghost in a cowboy hat and star glasses beside a potted plant, with a tray of other glasses to try on](docs/pulling-faces.webp)
+![A ghost in a cowboy hat and star glasses beside a candle, with a tray of other hats to try on](docs/pulling-faces.webp)
 
 You draw one line on a blank character, a tiny model draws the next, and then you dress them up. The model is 3 MB and runs in your browser, so your drawings stay on your device. The characters beside the headings here were made with it.
 
