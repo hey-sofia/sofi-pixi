@@ -327,7 +327,7 @@ class Fella {
       if (feature?.kind === "mouth") points = speak(stroke, feature, open);
       const paint = points.paint ?? stroke.paint;
       if (paint) {
-        ctx.fillStyle = paint === "ink" ? ctx.strokeStyle : body;
+        ctx.fillStyle = { ink: ctx.strokeStyle, body }[paint] ?? paint;
         ctx.beginPath();
         for (const point of points) ctx.lineTo(...point);
         ctx.fill();
